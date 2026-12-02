@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Flarefox Tabs</title>
+    <link rel="icon" type="image/svg+xml" href="chrome://flarefox/content/icons/flarefox.svg" />
+    <link rel="stylesheet" href="chrome://flarefox/content/sidebar/sidebar.css" />
+    <script type="module" src="chrome://flarefox/content/sidebar/sidebar.mjs"></script>
+  </head>
+  <body>
+    <div id="app" class="sidebar-root" data-density="compact" data-font-size="m" data-close-btn="hover" data-tree-lines="true">
+      <header id="top-bar" class="top-bar">
+        <div id="panel-pill" class="panel-pill" title="标签页">
+          <svg class="icon" viewBox="0 0 16 16" aria-hidden="true">
+            <path d="M2.5 4h11M2.5 8h11M2.5 12h7.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" fill="none" />
+          </svg>
+          <span id="tab-count-badge" class="panel-count">0</span>
+        </div>
+        <div class="top-actions">
+          <button type="button" id="btn-fold-all" class="bar-btn" title="折叠 / 展开全部层级">
+            <svg class="icon" viewBox="0 0 16 16" aria-hidden="true">
+              <path d="M3 4.5h10M5.5 8h7.5M5.5 11.5h7.5M3 8l1.2 1.2L3 10.4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" fill="none" />
+            </svg>
+          </button>
+          <button type="button" id="btn-top-settings" class="bar-btn" title="Flarefox 设置">
+          <img class="ff-icon" src="chrome://global/skin/icons/settings.svg" alt="" />
+          </button>
+        </div>
+      </header>
+
+      <section id="pinned-bar" class="pinned-bar" hidden aria-label="Pinned tabs"></section>
+
+      <main id="tabs-viewport" class="tabs-viewport" tabindex="0" role="tree" aria-label="Tabs">
+        <div id="tabs-list" class="tabs-list"></div>
+        <button type="button" id="inline-new-tab" class="inline-new-tab" title="新建标签页">
+          <svg class="icon" viewBox="0 0 16 16" aria-hidden="true">
+            <path d="M8 3.2v9.6M3.2 8h9.6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" fill="none" />
+          </svg>
+        </button>
+      </main>
+
+      <button type="button" id="bottom-new-tab" class="inline-new-tab bottom-new-tab" title="新建标签页" hidden>
+        <svg class="icon" viewBox="0 0 16 16" aria-hidden="true">
+          <path d="M8 3.2v9.6M3.2 8h9.6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" fill="none" />
+        </svg>
+      </button>
+
+      <div id="search-box" class="search-box" data-empty="true">
+        <svg class="search-icon" viewBox="0 0 16 16" aria-hidden="true">
+          <circle cx="7" cy="7" r="4.4" stroke="currentColor" stroke-width="1.4" fill="none" />
+          <path d="M10.4 10.4L13.6 13.6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" fill="none" />
+        </svg>
+        <input id="search-input" class="search-input" type="text" placeholder="搜索…" autocomplete="off" spellcheck="false" />
+        <button type="button" id="search-clear" class="search-clear" title="清除搜索" hidden>
+          <svg class="icon-sm" viewBox="0 0 16 16" aria-hidden="true">
+            <path d="M4.5 4.5l7 7M11.5 4.5l-7 7" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" fill="none" />
+          </svg>
+        </button>
+      </div>
+
+      <footer id="bottom-bar" class="bottom-bar">
+        <button type="button" id="btn-sync" class="bar-btn" title="同步">
+          <img class="ff-icon sync-icon" src="chrome://browser/skin/sync.svg" alt="" />
+        </button>
+        <button type="button" id="btn-recently-closed" class="bar-btn" title="最近关闭的标签页">
+          <img class="ff-icon ff-icon-20" src="chrome://browser/content/firefoxview/view-recentlyclosed.svg" alt="" />
+        </button>
+        <button type="button" id="btn-history" class="bar-btn" title="历史记录">
+          <img class="ff-icon" src="chrome://browser/skin/history.svg" alt="" />
+        </button>
+        <button type="button" id="btn-settings" class="bar-btn" title="Flarefox 设置">
+          <img class="ff-icon" src="chrome://global/skin/icons/settings.svg" alt="" />
+        </button>
+      </footer>
+
+      <div id="drop-indicator" class="drop-indicator" hidden></div>
+      <div id="drag-ghost" class="drag-ghost" hidden>
+        <img id="drag-ghost-fav" class="fav-img" alt="" />
+        <span id="drag-ghost-title" class="drag-ghost-title"></span>
+        <span id="drag-ghost-badge" class="drag-ghost-badge" hidden></span>
+      </div>
+    </div>
+  </body>
+</html>

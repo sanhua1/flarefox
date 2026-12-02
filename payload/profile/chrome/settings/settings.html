@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Flarefox Settings</title>
+    <link rel="icon" type="image/svg+xml" href="icons/flarefox.svg" />
+    <link rel="stylesheet" href="settings.css" />
+    <script src="settings-modules.js" defer></script>
+    <script src="settings.js" defer></script>
+  </head>
+  <body>
+    <main class="settings-page">
+      <header class="page-header">
+        <img class="page-logo" src="icons/flarefox.svg" width="56" height="56" alt="" />
+        <div>
+          <h1 id="page-title">Flarefox Settings</h1>
+          <p id="page-subtitle"></p>
+        </div>
+        <div class="power-box">
+          <span id="power-label"></span>
+          <button type="button" id="power-toggle" class="switch-control selected" role="switch" aria-checked="true" aria-labelledby="power-label"></button>
+        </div>
+      </header>
+
+      <div id="power-panel" class="power-panel" role="status" hidden>
+        <p id="power-message"></p>
+        <div id="power-actions" class="power-actions"></div>
+      </div>
+
+      <nav class="settings-tabs" role="tablist" aria-label="Settings">
+        <button type="button" data-settings-tab="quick-actions" role="tab"></button>
+        <button type="button" data-settings-tab="appearance" role="tab"></button>
+        <button type="button" data-settings-tab="tabs" role="tab"></button>
+        <button type="button" data-settings-tab="discard" role="tab"></button>
+        <button type="button" data-settings-tab="history" role="tab"></button>
+        <button type="button" data-settings-tab="sync" role="tab"></button>
+      </nav>
+
+      <section class="settings-card toolbar-layout-card" data-settings-view="quick-actions">
+        <div class="preview-heading">
+          <h2 id="preview-title"></h2>
+          <p id="preview-hint" class="status-text"></p>
+        </div>
+        <div class="toolbar-preview-stage">
+          <div id="toolbar-preview" class="toolbar-preview">
+            <div class="toolbar-preview-row" data-drop-zone="row1">
+              <div class="window-controls" aria-hidden="true">
+                <span class="window-control close"></span>
+                <span class="window-control minimize"></span>
+                <span class="window-control maximize"></span>
+              </div>
+              <div id="row1-actions" class="toolbar-action-list"></div>
+            </div>
+            <div class="toolbar-preview-row" data-drop-zone="row2">
+              <div id="row2-actions" class="toolbar-action-list"></div>
+            </div>
+          </div>
+        </div>
+        <div class="available-heading">
+          <h2 id="available-title"></h2>
+          <p id="available-hint" class="status-text"></p>
+        </div>
+        <div id="available-actions" class="action-palette" data-drop-zone="available"></div>
+      </section>
+
+      <section class="settings-card appearance-view" data-settings-view="appearance" hidden>
+        <h2 id="appearance-heading">Flarefox Appearance</h2>
+        <p id="appearance-hint" class="status-text"></p>
+        <div id="layout-block" class="layout-block">
+          <h3 id="layout-heading" class="form-section"></h3>
+          <div class="layout-grid">
+            <div id="layout-form" class="module-form layout-form"></div>
+            <div class="layout-preview-wrap">
+              <p id="layout-preview-label" class="status-text"></p>
+              <div id="layout-preview" class="layout-preview"></div>
+            </div>
+          </div>
+          <h3 id="colors-heading" class="form-section"></h3>
+        </div>
+        <div id="font-size-row" class="appearance-row"></div>
+        <div id="density-row" class="appearance-row"></div>
+        <div id="sidebar-background-row" class="appearance-row"></div>
+        <div id="normal-foreground-row" class="appearance-row"></div>
+        <div id="normal-background-row" class="appearance-row"></div>
+        <div id="foreground-row" class="appearance-row"></div>
+        <div id="background-row" class="appearance-row"></div>
+        <div id="hover-background-row" class="appearance-row"></div>
+        <p id="appearance-status" class="status-text"></p>
+      </section>
+
+      <section class="settings-card module-view" data-settings-view="tabs" hidden>
+        <div id="tabs-form" class="module-form"></div>
+      </section>
+
+      <section class="settings-card module-view" data-settings-view="discard" hidden>
+        <div id="discard-form" class="module-form"></div>
+      </section>
+
+      <section class="settings-card module-view" data-settings-view="history" hidden>
+        <div id="history-form" class="module-form"></div>
+      </section>
+
+      <section class="settings-card module-view" data-settings-view="sync" hidden>
+        <div id="sync-status" class="sync-status" role="status"></div>
+        <div id="sync-form" class="module-form"></div>
+      </section>
+
+      <footer class="page-footer">
+        <button type="button" id="reset-button"></button>
+        <span id="save-status" class="status-text" role="status"></span>
+        <button type="button" id="apply-button" class="primary"></button>
+      </footer>
+    </main>
+  </body>
+</html>

@@ -1,0 +1,1466 @@
+@import url("platform-windows-linux.css");
+
+/* Flarefox: everything below is inactive while Flarefox is turned off
+   (pref flarefox.disabled = true, see settings/modules/FlarefoxPower.sys.mjs). */
+@media not -moz-pref("flarefox.disabled") {
+/* ==========================================================================
+   PLAN.md · 样式 v0.5.39
+   重点：前两行按钮可跨行排列；原生 urlbar 与插件行依次下移，
+         JS 禁用 popover/top-layer breakout，
+         原生 UrlbarView 作为 row2 内部下拉层，不再以整窗为宽度参照。
+   ========================================================================== */
+
+:root {
+  --uc-left-width: 307px;
+  /* 侧栏顶让位；JS 按 #nav-bar 底边实测写入 --uc-chrome-height */
+  --uc-chrome-height: 86px;
+  --uc-sidebar-gap: 0px; /* Sidebery 与上方 chrome 无缝衔接 */
+  --uc-pad: 4px;
+  --uc-urlbar-height: 24px;
+  --uc-urlbar-width: calc(var(--uc-left-width) - 2 * var(--uc-pad));
+  --uc-urlbar-top: 32px;
+  --uc-row1-height: 26px;
+  --uc-icon-size: 24px;
+  --uc-quick-slot: 24px;
+  --uc-quick-icon: 16px;
+  /* 扩展行略高：给篡改猴等右上角红点/角标留空，避免被裁切 */
+  --uc-ext-size: 30px;
+  --uc-ext-icon: 16px;
+  --uc-ext-slot: 32px;
+  /* Follow the active Firefox/WebExtension theme, with current dark fallbacks. */
+  --uc-chrome-bg: var(--toolbar-bgcolor, var(--lwt-accent-color, #1a1a1a));
+  --uc-chrome-fg: var(--toolbar-color, var(--lwt-text-color, #f9f9fa));
+  --uc-frame-bg: var(--lwt-accent-color, var(--uc-chrome-bg));
+  --uc-search-bg: var(--toolbar-field-background-color, var(--uc-chrome-bg));
+  --uc-search-fg: var(--toolbar-field-color, var(--uc-chrome-fg));
+  --uc-tab-highlight: var(--lwt-tab-line-color, var(--uc-chrome-fg));
+  --uc-chrome-border: color-mix(in srgb, var(--uc-chrome-fg) 12%, transparent);
+  --uc-gap: 3px;
+
+}
+
+:root:not([customizing], [chromehidden], [uc-window-popup]) {
+  --urlbar-height: var(--uc-urlbar-height) !important;
+  --urlbar-toolbar-height: var(--uc-urlbar-height) !important;
+  --urlbar-container-height: var(--uc-urlbar-height) !important;
+  /* 兼容旧版 Firefox；152+ 由 JS 直接禁用 top-layer breakout。 */
+  --urlbar-width: var(--uc-urlbar-width) !important;
+  --urlbar-container-width: var(--uc-urlbar-width) !important;
+}
+
+/* ========== 定制模式 ========== */
+:root[customizing] #navigator-toolbox,
+:root[customizing] #nav-bar {
+  position: relative !important;
+  width: 100% !important;
+  height: auto !important;
+  max-width: none !important;
+  overflow: visible !important;
+  transform: none !important;
+  clip-path: none !important;
+  contain: none !important;
+}
+
+:root[customizing] #uc-left-host,
+:root[customizing] .uc-left-row {
+  display: contents !important;
+}
+
+:root[customizing] #sidebar-box,
+:root[customizing] #sidebar-main {
+  width: auto !important;
+  min-width: 0 !important;
+  max-width: none !important;
+  padding-top: 0 !important;
+}
+
+/* ========== 抹掉顶栏横条 ========== */
+:root:not([customizing], [chromehidden], [uc-window-popup]) #navigator-toolbox {
+  position: fixed !important;
+  top: 0 !important;
+  left: 0 !important;
+  width: var(--uc-left-width) !important;
+  max-width: var(--uc-left-width) !important;
+  height: 0 !important;
+  max-height: 0 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: none !important;
+  box-shadow: none !important;
+  overflow: visible !important;
+  background: transparent !important;
+  z-index: 10000 !important;
+}
+
+:root:not([customizing], [chromehidden], [uc-window-popup]) #navigator-toolbox-background {
+  max-height: 0 !important;
+  overflow: visible !important;
+  background: transparent !important;
+  border: none !important;
+}
+
+:root:not([customizing], [chromehidden], [uc-window-popup]) #TabsToolbar,
+:root:not([customizing], [chromehidden], [uc-window-popup]) #PersonalToolbar,
+:root:not([customizing], [chromehidden], [uc-window-popup]) #toolbar-menubar {
+  visibility: collapse !important;
+  height: 0 !important;
+  min-height: 0 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  overflow: hidden !important;
+}
+
+:root:not([customizing], [chromehidden], [uc-window-popup]) #titlebar {
+  height: 0 !important;
+  min-height: 0 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  overflow: visible !important;
+  appearance: none !important;
+}
+
+.titlebar-spacer,
+:root:not([customizing], [chromehidden], [uc-window-popup]) #nav-bar toolbarspring,
+:root:not([customizing], [chromehidden], [uc-window-popup]) #vertical-spacer {
+  display: none !important;
+  width: 0 !important;
+  max-width: 0 !important;
+  min-width: 0 !important;
+  flex: 0 0 0 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+}
+
+/* ========== 左栏 ========== */
+:root:not([customizing], [chromehidden], [uc-window-popup]) #nav-bar {
+  position: fixed !important;
+  top: 0 !important;
+  left: 0 !important;
+  width: var(--uc-left-width) !important;
+  min-width: var(--uc-left-width) !important;
+  max-width: var(--uc-left-width) !important;
+  height: auto !important;
+  /* 勿用 min-height: var(--uc-chrome-height)，会在四行下方多出空白条盖住 Sidebery */
+  min-height: 0 !important;
+  max-height: none !important;
+
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: stretch !important;
+  gap: var(--uc-gap) !important;
+
+  box-sizing: border-box !important;
+  padding: var(--uc-pad) !important;
+  margin: 0 !important;
+
+  background: var(--uc-chrome-bg) !important;
+  color: var(--uc-chrome-fg) !important;
+  --toolbarbutton-icon-fill: var(--uc-chrome-fg) !important;
+  --toolbarbutton-icon-fill-attention: var(--uc-tab-highlight) !important;
+  border-right: 0 !important;
+  border-bottom: none !important;
+
+  /* 原生 urlbar 已寄放，不再需要 clip 整栏（clip 会裁掉第四行插件图标） */
+  overflow: visible !important;
+  contain: none !important;
+  clip-path: none !important;
+
+  -moz-window-dragging: drag !important;
+  z-index: 10000 !important;
+}
+
+:root:not([customizing], [chromehidden], [uc-window-popup]) #nav-bar toolbarbutton,
+:root:not([customizing], [chromehidden], [uc-window-popup]) #nav-bar toolbaritem,
+:root:not([customizing], [chromehidden], [uc-window-popup]) #nav-bar #urlbar-container,
+:root:not([customizing], [chromehidden], [uc-window-popup]) #nav-bar .titlebar-buttonbox-container {
+  -moz-window-dragging: no-drag !important;
+}
+
+/* 不再依赖原生 urlbar 展开 */
+
+/* ========== 四行宿主 ========== */
+:root:not([customizing], [chromehidden], [uc-window-popup]) #uc-left-host {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: var(--uc-gap) !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  min-width: 0 !important;
+  box-sizing: border-box !important;
+  position: relative !important;
+  z-index: 1 !important;
+  order: 1 !important;
+}
+
+/* 隐藏工具栏右键菜单中的原生定制入口，避免误触破坏 Flarefox 布局。 */
+#toolbar-context-customize {
+  display: none !important;
+}
+
+:root:not([customizing], [chromehidden], [uc-window-popup]) #uc-left-hidden-actions {
+  display: none !important;
+  visibility: collapse !important;
+}
+
+:root:not([customizing], [chromehidden], [uc-window-popup]) .uc-left-row {
+  display: flex !important;
+  flex-direction: row !important;
+  flex-wrap: nowrap !important;
+  align-items: center !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  min-width: 0 !important;
+  box-sizing: border-box !important;
+  gap: 2px !important;
+  position: relative !important;
+}
+
+/* 行1：必须在 url 之上 */
+:root:not([customizing], [chromehidden], [uc-window-popup]) #uc-left-row1 {
+  order: 1 !important;
+  min-height: var(--uc-row1-height) !important;
+  position: relative !important;
+  z-index: 50 !important;
+  flex-shrink: 0 !important;
+  background: var(--uc-chrome-bg) !important;
+  /* Row1 uses equal button slots instead of a second inter-item gap. */
+  gap: 0 !important;
+}
+
+:root:not([customizing], [chromehidden], [uc-window-popup]) #uc-left-row1 .titlebar-buttonbox-container {
+  display: flex !important;
+  visibility: visible !important;
+  position: relative !important;
+  z-index: 51 !important;
+  flex-shrink: 0 !important;
+  margin-inline-end: 4px !important;
+}
+
+:root:not([customizing], [chromehidden], [uc-window-popup]) #uc-left-row1 #PanelUI-button,
+:root:not([customizing], [chromehidden], [uc-window-popup]) #uc-left-row1 #PanelUI-menu-button,
+:root:not([customizing], [chromehidden], [uc-window-popup]) #uc-left-row1 #fxa-toolbar-menu-button,
+:root:not([customizing], [chromehidden], [uc-window-popup]) #uc-left-row1 #back-button,
+:root:not([customizing], [chromehidden], [uc-window-popup]) #uc-left-row1 #forward-button,
+:root:not([customizing], [chromehidden], [uc-window-popup]) #uc-left-row1 #stop-reload-button,
+:root:not([customizing], [chromehidden], [uc-window-popup]) #uc-left-row1 #reload-button,
+:root:not([customizing], [chromehidden], [uc-window-popup]) #uc-left-row1 #stop-button {
+  position: relative !important;
+  z-index: 51 !important;
+  flex-shrink: 0 !important;
+  height: var(--uc-row1-height) !important;
+  min-width: var(--uc-icon-size) !important;
+  margin: 0 !important;
+  opacity: 1 !important;
+  visibility: visible !important;
+}
+
+/*
+ * Account and navigation controls use equal 24px slots.
+ * Their icon centres therefore remain exactly equidistant.
+ */
+:root:not([customizing], [chromehidden], [uc-window-popup]) #uc-left-row1 > #fxa-toolbar-menu-button,
+:root:not([customizing], [chromehidden], [uc-window-popup]) #uc-left-row1 > #PanelUI-button,
+:root:not([customizing], [chromehidden], [uc-window-popup]) #uc-left-row1 > #back-button,
+:root:not([customizing], [chromehidden], [uc-window-popup]) #uc-left-row1 > #forward-button,
+:root:not([customizing], [chromehidden], [uc-window-popup]) #uc-left-row1 > #stop-reload-button {
+  box-sizing: border-box !important;
+  flex: 0 0 24px !important;
+  width: 24px !important;
+  min-width: 24px !important;
+  max-width: 24px !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  align-items: center !important;
+  justify-content: center !important;
+}
+
+/* Preserve the accepted starting anchor for the compact control group. */
+:root:not([customizing], [chromehidden], [uc-window-popup]) #uc-left-row1 > #fxa-toolbar-menu-button {
+  margin-inline-start: 8px !important;
+}
+
+/* Firefox adds toolbar-end padding to this inner button in its native home. */
+:root:not([customizing], [chromehidden], [uc-window-popup]) #uc-left-row1 #PanelUI-menu-button,
+:root:not([customizing], [chromehidden], [uc-window-popup]) #uc-left-row1 #stop-reload-button > #reload-button,
+:root:not([customizing], [chromehidden], [uc-window-popup]) #uc-left-row1 #stop-reload-button > #stop-button {
+  box-sizing: border-box !important;
+  width: 100% !important;
+  min-width: 0 !important;
+  max-width: 100% !important;
+  margin: 0 !important;
+  padding-inline: 0 !important;
+  align-items: center !important;
+  justify-content: center !important;
+}
+
+/*
+ * 行1 的账户、菜单和导航按钮复用行2状态层：外框始终留在 24px 槽位，
+ * 上下各留 1px，使实际半透明背景保持 24×24px。
+ */
+:root:not([customizing], [chromehidden], [uc-window-popup]) #uc-left-row1 > #fxa-toolbar-menu-button,
+:root:not([customizing], [chromehidden], [uc-window-popup]) #uc-left-row1 > #back-button,
+:root:not([customizing], [chromehidden], [uc-window-popup]) #uc-left-row1 > #forward-button,
+:root:not([customizing], [chromehidden], [uc-window-popup]) #uc-left-row1 #PanelUI-menu-button,
+:root:not([customizing], [chromehidden], [uc-window-popup]) #uc-left-row1 #stop-reload-button > #reload-button,
+:root:not([customizing], [chromehidden], [uc-window-popup]) #uc-left-row1 #stop-reload-button > #stop-button {
+  appearance: none !important;
+  box-sizing: border-box !important;
+  height: var(--uc-row1-height) !important;
+  margin: 0 !important;
+  padding: 1px 0 !important;
+  border: 0 !important;
+  border-radius: 7px !important;
+  background-color: transparent !important;
+  background-clip: content-box !important;
+  overflow: visible !important;
+}
+
+:root:not([customizing], [chromehidden], [uc-window-popup]) #uc-left-row1 > #fxa-toolbar-menu-button:not([disabled]):hover,
+:root:not([customizing], [chromehidden], [uc-window-popup]) #uc-left-row1 > #back-button:not([disabled]):hover,
+:root:not([customizing], [chromehidden], [uc-window-popup]) #uc-left-row1 > #forward-button:not([disabled]):hover,
+:root:not([customizing], [chromehidden], [uc-window-popup]) #uc-left-row1 #PanelUI-menu-button:not([disabled]):hover,
+:root:not([customizing], [chromehidden], [uc-window-popup]) #uc-left-row1 #stop-reload-button > :is(#reload-button, #stop-button):not([disabled]):hover {
+  background-color: var(--toolbarbutton-background-color-hover) !important;
+}
+
+:root:not([customizing], [chromehidden], [uc-window-popup]) #uc-left-row1 > #fxa-toolbar-menu-button:not([disabled]):is(:hover:active, [open], [checked]),
+:root:not([customizing], [chromehidden], [uc-window-popup]) #uc-left-row1 > #back-button:not([disabled]):is(:hover:active, [open], [checked]),
+:root:not([customizing], [chromehidden], [uc-window-popup]) #uc-left-row1 > #forward-button:not([disabled]):is(:hover:active, [open], [checked]),
+:root:not([customizing], [chromehidden], [uc-window-popup]) #uc-left-row1 #PanelUI-menu-button:not([disabled]):is(:hover:active, [open], [checked]),
+:root:not([customizing], [chromehidden], [uc-window-popup]) #uc-left-row1 #stop-reload-button > :is(#reload-button, #stop-button):not([disabled]):is(:hover:active, [open], [checked]) {
+  background-color: var(--toolbarbutton-background-color-active) !important;
+}
+
+:root:not([customizing], [chromehidden], [uc-window-popup]) #uc-left-row1 > :is(#fxa-toolbar-menu-button, #back-button, #forward-button):focus-visible,
+:root:not([customizing], [chromehidden], [uc-window-popup]) #uc-left-row1 #PanelUI-menu-button:focus-visible,
+:root:not([customizing], [chromehidden], [uc-window-popup]) #uc-left-row1 #stop-reload-button > :is(#reload-button, #stop-button):focus-visible {
+  outline: var(--focus-outline) !important;
+  outline-offset: -2px !important;
+}
+
+/* 原生内部节点只保留图标和角标，避免再次绘制大尺寸状态背景。 */
+:root:not([customizing], [chromehidden], [uc-window-popup]) #uc-left-row1 > :is(#fxa-toolbar-menu-button, #back-button, #forward-button) > :is(.toolbarbutton-icon, .toolbarbutton-text, .toolbarbutton-badge-stack),
+:root:not([customizing], [chromehidden], [uc-window-popup]) #uc-left-row1 #PanelUI-menu-button > :is(.toolbarbutton-icon, .toolbarbutton-text, .toolbarbutton-badge-stack),
+:root:not([customizing], [chromehidden], [uc-window-popup]) #uc-left-row1 #stop-reload-button > :is(#reload-button, #stop-button) > :is(.toolbarbutton-icon, .toolbarbutton-text, .toolbarbutton-badge-stack) {
+  margin: 0 !important;
+  padding: 0 !important;
+  border-radius: 0 !important;
+  background-color: transparent !important;
+  outline: none !important;
+}
+
+:root:not([customizing], [chromehidden], [uc-window-popup]) #uc-left-row1 > :is(#back-button, #forward-button) > .toolbarbutton-icon,
+:root:not([customizing], [chromehidden], [uc-window-popup]) #uc-left-row1 #PanelUI-menu-button > .toolbarbutton-icon,
+:root:not([customizing], [chromehidden], [uc-window-popup]) #uc-left-row1 #PanelUI-menu-button > .toolbarbutton-badge-stack .toolbarbutton-icon,
+:root:not([customizing], [chromehidden], [uc-window-popup]) #uc-left-row1 #stop-reload-button > :is(#reload-button, #stop-button) > .toolbarbutton-icon {
+  box-sizing: border-box !important;
+  width: var(--uc-quick-icon) !important;
+  height: var(--uc-quick-icon) !important;
+  min-width: var(--uc-quick-icon) !important;
+  min-height: var(--uc-quick-icon) !important;
+  max-width: var(--uc-quick-icon) !important;
+  max-height: var(--uc-quick-icon) !important;
+  margin: 0 !important;
+  padding: 0 !important;
+}
+
+/* 第二行与第一行共用相同按钮槽位，按钮归属由配置决定。 */
+:root:not([customizing], [chromehidden], [uc-window-popup]) #uc-left-quick-actions {
+  order: 2 !important;
+  min-height: var(--uc-row1-height) !important;
+  height: var(--uc-row1-height) !important;
+  flex-shrink: 0 !important;
+  gap: 0 !important;
+  overflow: visible !important;
+  background: var(--uc-chrome-bg) !important;
+  -moz-window-dragging: drag !important;
+}
+
+:root:not([customizing], [chromehidden], [uc-window-popup]) :is(#uc-left-row1, #uc-left-quick-actions) > toolbaritem {
+  box-sizing: border-box !important;
+  flex: 0 0 auto !important;
+  width: auto !important;
+  min-width: 0 !important;
+  max-width: none !important;
+  height: var(--uc-row1-height) !important;
+  min-height: var(--uc-row1-height) !important;
+  max-height: var(--uc-row1-height) !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  background: transparent !important;
+}
+
+/*
+ * 所有单按钮型 CUI 控件共用外层状态背景。组合 toolbaritem 中的每个
+ * 子按钮也独立占一个槽位，后续增加原生控件时无需补专属 hover 规则。
+ */
+:root:not([customizing], [chromehidden], [uc-window-popup]) :is(#uc-left-row1, #uc-left-quick-actions) > toolbarbutton,
+:root:not([customizing], [chromehidden], [uc-window-popup]) :is(#uc-left-row1, #uc-left-quick-actions) > toolbaritem > toolbarbutton {
+  appearance: none !important;
+  position: relative !important;
+  box-sizing: border-box !important;
+  flex: 0 0 var(--uc-quick-slot) !important;
+  width: var(--uc-quick-slot) !important;
+  min-width: var(--uc-quick-slot) !important;
+  max-width: var(--uc-quick-slot) !important;
+  height: var(--uc-row1-height) !important;
+  min-height: var(--uc-row1-height) !important;
+  max-height: var(--uc-row1-height) !important;
+  margin: 0 !important;
+  padding: 1px 0 !important;
+  border: 0 !important;
+  border-radius: 7px !important;
+  background-color: transparent !important;
+  background-clip: content-box !important;
+  opacity: 1 !important;
+  visibility: visible !important;
+  overflow: visible !important;
+  align-items: center !important;
+  justify-content: center !important;
+  -moz-box-align: center !important;
+  -moz-box-pack: center !important;
+  --toolbarbutton-inner-padding: 0 !important;
+}
+
+:root:not([customizing], [chromehidden], [uc-window-popup]) :is(#uc-left-row1, #uc-left-quick-actions) > toolbarbutton:not([disabled]):hover,
+:root:not([customizing], [chromehidden], [uc-window-popup]) :is(#uc-left-row1, #uc-left-quick-actions) > toolbaritem > toolbarbutton:not([disabled]):hover {
+  background-color: var(--toolbarbutton-background-color-hover) !important;
+}
+
+:root:not([customizing], [chromehidden], [uc-window-popup]) :is(#uc-left-row1, #uc-left-quick-actions) > toolbarbutton:not([disabled]):is(:hover:active, [open], [checked]),
+:root:not([customizing], [chromehidden], [uc-window-popup]) :is(#uc-left-row1, #uc-left-quick-actions) > toolbaritem > toolbarbutton:not([disabled]):is(:hover:active, [open], [checked]) {
+  background-color: var(--toolbarbutton-background-color-active) !important;
+}
+
+:root:not([customizing], [chromehidden], [uc-window-popup]) :is(#uc-left-row1, #uc-left-quick-actions) > toolbarbutton:focus-visible,
+:root:not([customizing], [chromehidden], [uc-window-popup]) :is(#uc-left-row1, #uc-left-quick-actions) > toolbaritem > toolbarbutton:focus-visible {
+  outline: var(--focus-outline) !important;
+  outline-offset: -2px !important;
+}
+
+/* 原生内部节点只负责图标、角标和动画，不再各自绘制状态背景。 */
+:root:not([customizing], [chromehidden], [uc-window-popup]) :is(#uc-left-row1, #uc-left-quick-actions) > toolbarbutton > :is(.toolbarbutton-icon, .toolbarbutton-text, .toolbarbutton-badge-stack),
+:root:not([customizing], [chromehidden], [uc-window-popup]) :is(#uc-left-row1, #uc-left-quick-actions) > toolbaritem > toolbarbutton > :is(.toolbarbutton-icon, .toolbarbutton-text, .toolbarbutton-badge-stack) {
+  margin: 0 !important;
+  padding: 0 !important;
+  border-radius: 0 !important;
+  background-color: transparent !important;
+  outline: none !important;
+}
+
+:root:not([customizing], [chromehidden], [uc-window-popup]) :is(#uc-left-row1, #uc-left-quick-actions) > toolbarbutton > .toolbarbutton-icon,
+:root:not([customizing], [chromehidden], [uc-window-popup]) :is(#uc-left-row1, #uc-left-quick-actions) > toolbarbutton > .toolbarbutton-badge-stack .toolbarbutton-icon,
+:root:not([customizing], [chromehidden], [uc-window-popup]) :is(#uc-left-row1, #uc-left-quick-actions) > toolbaritem > toolbarbutton > .toolbarbutton-icon,
+:root:not([customizing], [chromehidden], [uc-window-popup]) :is(#uc-left-row1, #uc-left-quick-actions) > toolbaritem > toolbarbutton > .toolbarbutton-badge-stack .toolbarbutton-icon {
+  box-sizing: border-box !important;
+  width: var(--uc-quick-icon) !important;
+  height: var(--uc-quick-icon) !important;
+  min-width: var(--uc-quick-icon) !important;
+  min-height: var(--uc-quick-icon) !important;
+  max-width: var(--uc-quick-icon) !important;
+  max-height: var(--uc-quick-icon) !important;
+  margin: 0 !important;
+  padding: 0 !important;
+}
+
+:root:not([customizing], [chromehidden], [uc-window-popup]) :is(#uc-left-row1, #uc-left-quick-actions) .toolbarbutton-badge-stack,
+:root:not([customizing], [chromehidden], [uc-window-popup]) :is(#uc-left-row1, #uc-left-quick-actions) #downloads-indicator-anchor {
+  overflow: visible !important;
+}
+
+/*
+ * Firefox's solid native puzzle. Its circular notch is part of the SVG path,
+ * not a mask; explicitly clear inherited clipping while keeping that shape.
+ */
+:root:not([customizing], [chromehidden], [uc-window-popup]) :is(#uc-left-row1, #uc-left-quick-actions, #uc-left-row3) > #unified-extensions-button,
+:root:not([customizing], [chromehidden], [uc-window-popup]) :is(#uc-left-row1, #uc-left-quick-actions, #uc-left-row3) > #unified-extensions-button > .toolbarbutton-icon {
+  list-style-image: url("chrome://mozapps/skin/extensions/extensionGeneric.svg") !important;
+  clip-path: none !important;
+  mask: none !important;
+  border-radius: 0 !important;
+  overflow: visible !important;
+  -moz-context-properties: fill, fill-opacity !important;
+  fill: currentColor !important;
+  fill-opacity: 1 !important;
+}
+
+:root:not([customizing], [chromehidden], [uc-window-popup]) :is(#uc-left-row1, #uc-left-quick-actions) > #unified-extensions-button > .toolbarbutton-icon {
+  box-sizing: border-box !important;
+  width: 16px !important;
+  height: 16px !important;
+  min-width: 16px !important;
+  min-height: 16px !important;
+  max-width: 16px !important;
+  max-height: 16px !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  -moz-context-properties: fill, fill-opacity !important;
+  fill: currentColor !important;
+  fill-opacity: 1 !important;
+}
+
+/* Sidebery 常驻时原生“显示/隐藏侧边栏”按钮冗余：不显示、不占位。 */
+:root:not([customizing], [chromehidden], [uc-window-popup]) #sidebar-button {
+  display: none !important;
+  visibility: collapse !important;
+  width: 0 !important;
+  min-width: 0 !important;
+  max-width: 0 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  pointer-events: none !important;
+}
+
+/* 诊断时显露的 Firefox Profiler toolbar widget：不进 row3，不占位。 */
+:root:not([customizing], [chromehidden], [uc-window-popup]) #profiler-button,
+:root:not([customizing], [chromehidden], [uc-window-popup]) #profiler-button-button {
+  display: none !important;
+  visibility: collapse !important;
+  width: 0 !important;
+  min-width: 0 !important;
+  max-width: 0 !important;
+  height: 0 !important;
+  min-height: 0 !important;
+  max-height: 0 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  pointer-events: none !important;
+}
+
+/* 行3：原生 #urlbar-container（证书/站点信息 + Places 联想 + 书签星） */
+:root:not([customizing], [chromehidden], [uc-window-popup]) #uc-left-row2 {
+  order: 3 !important;
+  position: relative !important;
+  z-index: 40 !important;
+  min-height: var(--uc-urlbar-height) !important;
+  height: auto !important;
+  flex-shrink: 0 !important;
+  overflow: visible !important;
+  width: 100% !important;
+  max-width: 100% !important;
+}
+
+/* 旧仿地址栏：若残留则隐藏 */
+:root:not([customizing], [chromehidden], [uc-window-popup]) #uc-fake-url {
+  display: none !important;
+}
+
+/* —— 行内收纳：未展开时 —— */
+:root:not([customizing], [chromehidden], [uc-window-popup]) #uc-left-row2 > #urlbar-container,
+:root:not([customizing], [chromehidden], [uc-window-popup]) #nav-bar #uc-left-row2 #urlbar-container {
+  position: relative !important;
+  top: auto !important;
+  left: auto !important;
+  right: auto !important;
+  bottom: auto !important;
+  flex: 1 1 auto !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  min-width: 0 !important;
+  height: var(--uc-urlbar-height) !important;
+  min-height: var(--uc-urlbar-height) !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  opacity: 1 !important;
+  visibility: visible !important;
+  pointer-events: auto !important;
+  overflow: visible !important;
+  z-index: 20 !important;
+  -moz-window-dragging: no-drag !important;
+  /* 覆盖 FF 可能写入的容器宽 */
+  --urlbar-width: 100% !important;
+  --urlbar-container-width: 100% !important;
+}
+
+:root:not([customizing], [chromehidden], [uc-window-popup]) #uc-left-row2 #urlbar {
+  position: relative !important;
+  top: auto !important;
+  left: auto !important;
+  right: auto !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  min-width: 0 !important;
+  height: var(--uc-urlbar-height) !important;
+  min-height: var(--uc-urlbar-height) !important;
+  margin: 0 !important;
+  opacity: 1 !important;
+  visibility: visible !important;
+  pointer-events: auto !important;
+  box-sizing: border-box !important;
+  font-size: 11px !important;
+  --urlbar-width: 100% !important;
+}
+
+:root:not([customizing], [chromehidden], [uc-window-popup]) #uc-left-row2 #urlbar-background {
+  border-radius: 5px !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  box-sizing: border-box !important;
+}
+
+:root:not([customizing], [chromehidden], [uc-window-popup]) #uc-left-row2 #urlbar-input,
+:root:not([customizing], [chromehidden], [uc-window-popup]) #uc-left-row2 .urlbar-input-box {
+  font-size: 11px !important;
+}
+
+/*
+ * 地址栏始终使用 Firefox Color 的 Search Bar Color 与 Search Text。
+ * 不继承第三方主题提供的进阶图标颜色。
+ */
+:root:not([customizing], [chromehidden], [uc-window-popup]) #uc-left-row2 #urlbar {
+  --toolbar-field-color: var(--uc-search-fg) !important;
+  --toolbar-field-icon-color: var(--uc-search-fg) !important;
+  --toolbar-field-background-color: var(--uc-search-bg) !important;
+  --toolbar-field-border-color: color-mix(in srgb, var(--uc-search-fg) 24%, transparent) !important;
+  --urlbar-box-background-color: color-mix(in srgb, var(--uc-search-fg) 10%, transparent) !important;
+  --urlbar-box-background-color-focus: color-mix(in srgb, var(--uc-search-fg) 10%, transparent) !important;
+  --urlbar-box-background-color-hover: color-mix(in srgb, var(--uc-search-fg) 16%, transparent) !important;
+  --urlbar-box-background-color-active: color-mix(in srgb, var(--uc-search-fg) 22%, transparent) !important;
+  --urlbar-box-text-color: var(--uc-search-fg) !important;
+  --urlbar-box-text-color-hover: var(--uc-search-fg) !important;
+  --urlbar-icon-fill-opacity: 1 !important;
+}
+
+:root:not([customizing], [chromehidden], [uc-window-popup]) #uc-left-row2 #urlbar > #urlbar-background {
+  background-color: var(--toolbar-field-background-color) !important;
+  border-color: var(--toolbar-field-border-color) !important;
+}
+
+:root:not([customizing], [chromehidden], [uc-window-popup]) #uc-left-row2 #urlbar #urlbar-input {
+  color: var(--toolbar-field-color) !important;
+}
+
+/*
+ * 普通地址栏图标继承 Flarefox 前景色。
+ * Firefox 直接写在图标上的收藏、权限和安全状态色仍保留。
+ */
+:root:not([customizing], [chromehidden], [uc-window-popup])
+  #uc-left-row2
+  #urlbar
+  :is(
+    #identity-box,
+    #tracking-protection-icon-container,
+    #notification-popup-box
+  ) {
+  color: var(--toolbar-field-icon-color) !important;
+}
+
+/*
+ * Firefox 152 在这些 SVG 上直接解析 fill。
+ * 颜色继续继承所在按钮，避免浅色按钮出现浅色图标。
+ */
+:root:not([customizing], [chromehidden], [uc-window-popup])
+  #uc-left-row2
+  #urlbar
+  :is(
+    #identity-icon,
+    #trust-icon,
+    #tracking-protection-icon,
+    #permissions-granted-icon,
+    .notification-anchor-icon,
+    #blocked-permissions-container > .blocked-permission-icon,
+    #page-action-buttons .urlbar-icon
+  ) {
+  fill: currentColor !important;
+  fill-opacity: 1 !important;
+}
+
+/* Firefox 新旧盾牌的 XUL SVG 不稳定继承父级 color，直接固定到地址栏前景。 */
+:root:not([customizing], [chromehidden], [uc-window-popup])
+  #uc-left-row2
+  #urlbar
+  :is(#trust-icon, #tracking-protection-icon) {
+  color: var(--toolbar-field-icon-color) !important;
+  fill: currentColor !important;
+  fill-opacity: 1 !important;
+}
+
+/* 只有纯图标页面操作跟随 Flarefox 前景色，缩放等带底色控件保留原生配色。 */
+:root:not([customizing], [chromehidden], [uc-window-popup])
+  #uc-left-row2
+  #urlbar
+  #page-action-buttons
+  > :not(#urlbar-zoom-button):is(.urlbar-icon, .urlbar-page-action),
+:root:not([customizing], [chromehidden], [uc-window-popup])
+  #uc-left-row2
+  #urlbar
+  #page-action-buttons
+  > :not(#urlbar-zoom-button)
+  .urlbar-icon {
+  color: var(--toolbar-field-icon-color) !important;
+}
+
+/* 已收藏状态继续使用 Firefox 主题强调色。 */
+:root:not([customizing], [chromehidden], [uc-window-popup])
+  #uc-left-row2
+  #urlbar
+  #star-button[starred] {
+  color: var(--uc-tab-highlight) !important;
+  fill: var(--uc-tab-highlight) !important;
+}
+
+/* Firefox 152 新版 HTTPS/证书按钮：与 URL 文字做 3px 视觉对齐。 */
+:root:not([customizing], [chromehidden], [uc-window-popup]) #uc-left-row2 #trust-icon-container {
+  position: relative !important;
+  top: -3px !important;
+}
+
+/* 特殊组合控件也严格占用一个 24×26 槽位。 */
+:root:not([customizing], [chromehidden], [uc-window-popup]) :is(#uc-left-row1, #uc-left-quick-actions) > :is(#PanelUI-button, #stop-reload-button) {
+  box-sizing: border-box !important;
+  flex: 0 0 var(--uc-quick-slot) !important;
+  width: var(--uc-quick-slot) !important;
+  min-width: var(--uc-quick-slot) !important;
+  max-width: var(--uc-quick-slot) !important;
+  height: var(--uc-row1-height) !important;
+  min-height: var(--uc-row1-height) !important;
+  max-height: var(--uc-row1-height) !important;
+  margin: 0 !important;
+  padding: 0 !important;
+}
+
+:root:not([customizing], [chromehidden], [uc-window-popup]) :is(#uc-left-row1, #uc-left-quick-actions) > #fxa-toolbar-menu-button {
+  margin-inline-start: 0 !important;
+}
+
+/*
+ * 扩展页面只保留 Firefox 原生拼图身份图标。
+ * 隐藏扩展名称，避免窄地址栏被身份标签占满。
+ */
+:root:not([customizing], [chromehidden], [uc-window-popup]) #uc-left-row2 #identity-box[pageproxystate="valid"].extensionPage {
+  margin-inline-end: 2px !important;
+}
+
+:root:not([customizing], [chromehidden], [uc-window-popup]) #uc-left-row2 #identity-box[pageproxystate="valid"].extensionPage #identity-icon-box {
+  padding-inline: 4px !important;
+}
+
+:root:not([customizing], [chromehidden], [uc-window-popup]) #uc-left-row2 #identity-box[pageproxystate="valid"].extensionPage #identity-icon-label {
+  display: none !important;
+}
+
+/*
+ * Firefox 152 的 moz-urlbar 是 manual popover。breakout 会把它提升到
+ * top layer，脱离 row2 的宽度参照。JS 用原生 blocker API 关闭该
+ * breakout；[open] 仍由原生 UrlbarView 管理查询、选择与导航。
+ */
+:root:not([customizing], [chromehidden], [uc-window-popup]) #uc-left-row2 {
+  isolation: isolate !important;
+  contain: inline-size !important;
+}
+
+:root:not([customizing], [chromehidden], [uc-window-popup]) #uc-left-row2 #urlbar[open] {
+  display: block !important;
+  position: absolute !important;
+  inset: 0 auto auto 0 !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  min-width: 0 !important;
+  height: auto !important;
+  min-height: var(--uc-urlbar-height) !important;
+  margin: 0 !important;
+  transform: none !important;
+  z-index: 10050 !important;
+  --urlbar-width: 100% !important;
+}
+
+:root:not([customizing], [chromehidden], [uc-window-popup]) #uc-left-row2 #urlbar[open] > .urlbar-input-container {
+  width: 100% !important;
+  height: var(--uc-urlbar-height) !important;
+  min-width: 0 !important;
+  box-sizing: border-box !important;
+}
+
+/* 覆盖 Firefox 的 `.urlbar:not([breakout]) > .urlbarView { display:none }`。 */
+:root:not([customizing], [chromehidden], [uc-window-popup]) #uc-left-row2 #urlbar[open] > .urlbarView {
+  display: block !important;
+  position: relative !important;
+  left: 0 !important;
+  right: auto !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  min-width: 0 !important;
+  margin: 0 !important;
+  box-sizing: border-box !important;
+  overflow-x: clip !important;
+}
+
+:root:not([customizing], [chromehidden], [uc-window-popup]) #uc-left-row2 #urlbar[open] > #urlbar-background,
+:root:not([customizing], [chromehidden], [uc-window-popup]) #uc-left-row2 .urlbarView-body-outer,
+:root:not([customizing], [chromehidden], [uc-window-popup]) #uc-left-row2 .urlbarView-body-inner,
+:root:not([customizing], [chromehidden], [uc-window-popup]) #uc-left-row2 .urlbarView-results {
+  width: 100% !important;
+  max-width: 100% !important;
+  min-width: 0 !important;
+  box-sizing: border-box !important;
+}
+
+/*
+ * 行4 = XUL #uc-left-row3（保留原 row3 身份，与 row1 同手法）
+ * 警告：
+ *  - 不要把 toolbarbutton 挪进 HTML div → 图标与点击热区错位
+ *  - 不要给 XUL toolbarbutton / badge-stack 设 display:flex → 同样错位
+ *  - 不要强行固定 width/height 盖住 XUL 内部布局
+ *  - 必须关掉 overflow，否则窄左栏会把扩展塞进 ">>" 面板
+ */
+:root:not([customizing], [chromehidden], [uc-window-popup]) #nav-bar-overflow-button {
+  display: none !important;
+  visibility: collapse !important;
+  width: 0 !important;
+  min-width: 0 !important;
+  max-width: 0 !important;
+  height: 0 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  flex: 0 0 0 !important;
+  order: 99 !important;
+  pointer-events: none !important;
+  opacity: 0 !important;
+}
+
+:root:not([customizing], [chromehidden], [uc-window-popup]) #nav-bar {
+  overflow: visible !important;
+}
+
+/* 原生 CUI 目标已搬空，折叠掉，避免占位 */
+:root:not([customizing], [chromehidden], [uc-window-popup]) #nav-bar-customization-target {
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
+  min-height: 0 !important;
+  max-height: 0 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  overflow: hidden !important;
+  order: 9 !important;
+}
+
+/* —— 扩展行（XUL hbox）—— */
+:root:not([customizing], [chromehidden], [uc-window-popup]) #uc-left-row3 {
+  order: 4 !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  min-width: 0 !important;
+  min-height: var(--uc-ext-slot) !important;
+  height: auto !important;
+  margin: 0 !important;
+  /* 紧凑方格换行；角标通过 overflow 向外显示。 */
+  padding: 0 !important;
+  box-sizing: border-box !important;
+  overflow: visible !important;
+  position: relative !important;
+  z-index: 5 !important;
+  /* 保持 XUL 盒模型；若引擎映射为 flex 也只做换行 */
+  flex-wrap: wrap !important;
+  align-items: center !important;
+  gap: 0 !important;
+  background: transparent !important;
+  -moz-window-dragging: no-drag !important;
+}
+
+/*
+ * 每个扩展占用相同的 32×32px 网格槽位；行宽变化时仍由 flex-wrap
+ * 自动换行。不改 badge-stack 的布局模式，以保持角标和点击区对齐。
+ */
+:root:not([customizing], [chromehidden], [uc-window-popup]) #uc-left-row3 > toolbarbutton,
+:root:not([customizing], [chromehidden], [uc-window-popup]) #uc-left-row3 > toolbaritem {
+  position: relative !important;
+  top: auto !important;
+  left: auto !important;
+  right: auto !important;
+  bottom: auto !important;
+  inset: auto !important;
+  transform: none !important;
+  visibility: visible !important;
+  opacity: 1 !important;
+  box-sizing: border-box !important;
+  flex: 0 0 var(--uc-ext-slot) !important;
+  width: var(--uc-ext-slot) !important;
+  min-width: var(--uc-ext-slot) !important;
+  max-width: var(--uc-ext-slot) !important;
+  height: var(--uc-ext-slot) !important;
+  min-height: var(--uc-ext-slot) !important;
+  max-height: var(--uc-ext-slot) !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  overflow: visible !important;
+  flex-shrink: 0 !important;
+  align-items: center !important;
+  justify-content: center !important;
+  -moz-box-align: center !important;
+  -moz-box-pack: center !important;
+  -moz-window-dragging: no-drag !important;
+  --toolbarbutton-inner-padding: 0 !important;
+}
+
+:root:not([customizing], [chromehidden], [uc-window-popup]) #uc-left-row3 > toolbarbutton .toolbarbutton-icon,
+:root:not([customizing], [chromehidden], [uc-window-popup]) #uc-left-row3 > toolbaritem .toolbarbutton-icon {
+  box-sizing: border-box !important;
+  width: 18px !important;
+  height: 18px !important;
+  min-width: 18px !important;
+  min-height: 18px !important;
+  max-width: 18px !important;
+  max-height: 18px !important;
+  margin: 0 !important;
+  padding: 0 !important;
+}
+
+:root:not([customizing], [chromehidden], [uc-window-popup]) #uc-left-row3 .toolbarbutton-badge-stack {
+  overflow: visible !important;
+  /* 切勿 display:flex — 会让角标/图标与点击区脱节 */
+}
+
+:root:not([customizing], [chromehidden], [uc-window-popup]) #uc-left-row3 .toolbarbutton-badge {
+  overflow: visible !important;
+  z-index: 2 !important;
+}
+
+:root:not([customizing], [chromehidden], [uc-window-popup]) #uc-left-row3 > toolbarspring {
+  display: none !important;
+  width: 0 !important;
+}
+
+/* ========== Flarefox 设置 ========== */
+#uc-flarefox-settings-overlay[hidden] {
+  display: none !important;
+}
+
+#uc-flarefox-settings-overlay {
+  position: fixed !important;
+  inset: 0 !important;
+  z-index: 2147483647 !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  box-sizing: border-box !important;
+  padding: 24px !important;
+  color: var(--uc-chrome-fg) !important;
+  background: rgba(0, 0, 0, 0.56) !important;
+  font: menu !important;
+  -moz-window-dragging: no-drag !important;
+}
+
+#uc-flarefox-settings-overlay .uc-flarefox-settings-panel {
+  display: flex !important;
+  flex-direction: column !important;
+  box-sizing: border-box !important;
+  width: min(680px, calc(100vw - 48px)) !important;
+  max-height: calc(100vh - 48px) !important;
+  overflow: hidden !important;
+  border: 1px solid var(--uc-chrome-border) !important;
+  border-radius: 12px !important;
+  color: var(--uc-chrome-fg) !important;
+  background: var(--uc-chrome-bg) !important;
+  box-shadow: 0 18px 60px rgba(0, 0, 0, 0.48) !important;
+}
+
+#uc-flarefox-settings-overlay .uc-flarefox-settings-header {
+  display: flex !important;
+  align-items: flex-start !important;
+  justify-content: space-between !important;
+  gap: 16px !important;
+  padding: 18px 20px 14px !important;
+  border-bottom: 1px solid var(--uc-chrome-border) !important;
+}
+
+#uc-flarefox-settings-overlay .uc-flarefox-settings-logo {
+  flex: none !important;
+  width: 32px !important;
+  height: 32px !important;
+}
+
+#uc-flarefox-settings-overlay .uc-flarefox-settings-header > div {
+  flex: 1 !important;
+}
+
+#uc-flarefox-settings-overlay :is(h2, h3, p) {
+  margin: 0 !important;
+  color: inherit !important;
+}
+
+#uc-flarefox-settings-overlay h2 {
+  font-size: 18px !important;
+}
+
+#uc-flarefox-settings-overlay h3 {
+  margin-bottom: 8px !important;
+  font-size: 13px !important;
+}
+
+#uc-flarefox-settings-overlay .uc-flarefox-settings-header p {
+  margin-top: 5px !important;
+  color: color-mix(in srgb, currentColor 68%, transparent) !important;
+  font-size: 12px !important;
+}
+
+#uc-flarefox-settings-overlay .uc-flarefox-settings-tabs {
+  display: flex !important;
+  gap: 4px !important;
+  padding: 8px 20px 0 !important;
+  border-bottom: 1px solid var(--uc-chrome-border) !important;
+}
+
+#uc-flarefox-settings-overlay .uc-flarefox-settings-tabs > button {
+  appearance: none !important;
+  margin: 0 0 -1px !important;
+  padding: 8px 12px !important;
+  border: 0 !important;
+  border-bottom: 2px solid transparent !important;
+  color: color-mix(in srgb, currentColor 68%, transparent) !important;
+  background: transparent !important;
+  font: inherit !important;
+  cursor: pointer !important;
+}
+
+#uc-flarefox-settings-overlay .uc-flarefox-settings-tabs > button.selected {
+  border-bottom-color: var(--flarefox-accent, AccentColor) !important;
+  color: inherit !important;
+}
+
+#uc-flarefox-settings-overlay .uc-flarefox-settings-body {
+  display: block !important;
+  min-height: 260px !important;
+  padding: 16px 20px !important;
+  overflow: hidden !important;
+}
+
+#uc-flarefox-settings-overlay .uc-flarefox-settings-view[data-settings-view][hidden] {
+  display: none !important;
+}
+
+#uc-flarefox-settings-overlay .uc-flarefox-settings-view[data-settings-view="quick-actions"] {
+  display: grid !important;
+  grid-template-columns: 1fr 1fr !important;
+  gap: 16px !important;
+  height: 100% !important;
+}
+
+#uc-flarefox-settings-overlay .uc-flarefox-settings-view > section {
+  display: flex !important;
+  flex-direction: column !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+}
+
+/*
+ * Sidebery 外观只暴露经过校验的枚举值。
+ * 分段按钮沿用 Sidebery 的选项顺序，避免改动其他扩展配置。
+ */
+#uc-flarefox-settings-overlay .uc-flarefox-appearance-view {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 14px !important;
+}
+
+#uc-flarefox-settings-overlay .uc-flarefox-appearance-row {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 18px !important;
+  min-height: 54px !important;
+  padding: 0 14px !important;
+  border: 1px solid var(--uc-chrome-border) !important;
+  border-radius: 8px !important;
+  background: color-mix(in srgb, var(--uc-chrome-fg) 4%, transparent) !important;
+}
+
+#uc-flarefox-settings-overlay .uc-flarefox-settings-options {
+  display: flex !important;
+  gap: 4px !important;
+}
+
+#uc-flarefox-settings-overlay :is(.uc-flarefox-settings-options, .uc-flarefox-color-controls) .selected {
+  border-color: color-mix(in srgb, var(--flarefox-accent, AccentColor) 72%, transparent) !important;
+  color: var(--flarefox-accent-text, AccentColorText) !important;
+  background: var(--flarefox-accent, AccentColor) !important;
+}
+
+#uc-flarefox-settings-overlay .uc-flarefox-color-controls {
+  display: grid !important;
+  grid-template-columns: 30px minmax(150px, 1fr) auto !important;
+  align-items: center !important;
+  gap: 6px !important;
+  width: min(390px, 70%) !important;
+}
+
+#uc-flarefox-settings-overlay .uc-flarefox-color-picker {
+  box-sizing: border-box !important;
+  width: 30px !important;
+  height: 28px !important;
+  padding: 1px !important;
+  border: 1px solid var(--uc-chrome-border) !important;
+  border-radius: 5px !important;
+  background: transparent !important;
+}
+
+#uc-flarefox-settings-overlay .uc-flarefox-color-text {
+  box-sizing: border-box !important;
+  min-width: 0 !important;
+  height: 28px !important;
+  padding: 4px 7px !important;
+  border: 1px solid var(--uc-chrome-border) !important;
+  border-radius: 5px !important;
+  color: inherit !important;
+  background: color-mix(in srgb, var(--uc-chrome-fg) 7%, transparent) !important;
+  font: inherit !important;
+}
+
+#uc-flarefox-settings-overlay .uc-flarefox-color-controls :disabled {
+  opacity: 0.42 !important;
+}
+
+#uc-flarefox-settings-overlay .uc-flarefox-sidebery-status {
+  min-height: 18px !important;
+  color: color-mix(in srgb, currentColor 62%, transparent) !important;
+  font-size: 12px !important;
+}
+
+#uc-flarefox-settings-overlay .uc-flarefox-sidebery-status.error {
+  color: #ff6b6b !important;
+}
+
+#uc-flarefox-settings-overlay .uc-flarefox-settings-list {
+  display: flex !important;
+  flex: 1 1 auto !important;
+  flex-direction: column !important;
+  gap: 6px !important;
+  min-height: 0 !important;
+  max-height: 420px !important;
+  overflow: auto !important;
+  padding: 2px !important;
+}
+
+#uc-flarefox-settings-overlay .uc-flarefox-settings-row {
+  display: grid !important;
+  grid-template-columns: 22px minmax(0, 1fr) auto !important;
+  align-items: center !important;
+  gap: 8px !important;
+  min-height: 42px !important;
+  box-sizing: border-box !important;
+  padding: 6px 7px !important;
+  border: 1px solid var(--uc-chrome-border) !important;
+  border-radius: 7px !important;
+  background: color-mix(in srgb, var(--uc-chrome-fg) 5%, transparent) !important;
+}
+
+#uc-flarefox-settings-overlay .uc-flarefox-settings-row.dragging {
+  opacity: 0.42 !important;
+}
+
+#uc-flarefox-settings-overlay .uc-flarefox-settings-drag {
+  color: color-mix(in srgb, currentColor 58%, transparent) !important;
+  cursor: grab !important;
+  font-weight: 700 !important;
+  text-align: center !important;
+  user-select: none !important;
+}
+
+#uc-flarefox-settings-overlay .uc-flarefox-settings-row-text {
+  display: flex !important;
+  flex-direction: column !important;
+  min-width: 0 !important;
+}
+
+#uc-flarefox-settings-overlay .uc-flarefox-settings-row-text :is(strong, small) {
+  display: block !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  white-space: nowrap !important;
+}
+
+#uc-flarefox-settings-overlay .uc-flarefox-settings-row-text strong {
+  font-size: 12px !important;
+  font-weight: 600 !important;
+}
+
+#uc-flarefox-settings-overlay .uc-flarefox-settings-row-text small {
+  margin-top: 2px !important;
+  color: color-mix(in srgb, currentColor 52%, transparent) !important;
+  font-size: 10px !important;
+}
+
+#uc-flarefox-settings-overlay .uc-flarefox-settings-row-actions,
+#uc-flarefox-settings-overlay .uc-flarefox-settings-footer {
+  display: flex !important;
+  align-items: center !important;
+  gap: 5px !important;
+}
+
+#uc-flarefox-settings-overlay .uc-flarefox-settings-button {
+  appearance: none !important;
+  box-sizing: border-box !important;
+  min-width: 28px !important;
+  min-height: 26px !important;
+  margin: 0 !important;
+  padding: 4px 8px !important;
+  border: 1px solid var(--uc-chrome-border) !important;
+  border-radius: 6px !important;
+  color: inherit !important;
+  background: color-mix(in srgb, var(--uc-chrome-fg) 8%, transparent) !important;
+  font: inherit !important;
+  cursor: pointer !important;
+}
+
+#uc-flarefox-settings-overlay .uc-flarefox-settings-button:not(:disabled):hover {
+  background: color-mix(in srgb, var(--uc-chrome-fg) 15%, transparent) !important;
+}
+
+#uc-flarefox-settings-overlay .uc-flarefox-settings-button:disabled {
+  cursor: default !important;
+  opacity: 0.35 !important;
+}
+
+#uc-flarefox-settings-overlay .uc-flarefox-settings-button.primary {
+  border-color: color-mix(in srgb, var(--flarefox-accent, AccentColor) 72%, transparent) !important;
+  color: var(--flarefox-accent-text, AccentColorText) !important;
+  background: var(--flarefox-accent, AccentColor) !important;
+}
+
+#uc-flarefox-settings-overlay .uc-flarefox-settings-close {
+  min-width: 30px !important;
+  padding: 2px 7px !important;
+  font-size: 18px !important;
+  line-height: 1 !important;
+}
+
+#uc-flarefox-settings-overlay .uc-flarefox-settings-footer {
+  padding: 12px 20px 16px !important;
+  border-top: 1px solid var(--uc-chrome-border) !important;
+}
+
+#uc-flarefox-settings-overlay .uc-flarefox-settings-footer [data-action="reset"] {
+  margin-inline-end: auto !important;
+}
+
+#uc-flarefox-settings-overlay .uc-flarefox-settings-empty {
+  padding: 16px 8px !important;
+  color: color-mix(in srgb, currentColor 60%, transparent) !important;
+  font-size: 12px !important;
+  text-align: center !important;
+}
+
+@media (max-width: 640px) {
+  #uc-flarefox-settings-overlay .uc-flarefox-settings-view[data-settings-view="quick-actions"] {
+    grid-template-columns: 1fr !important;
+  }
+
+  #uc-flarefox-settings-overlay .uc-flarefox-settings-body {
+    overflow: auto !important;
+  }
+
+  #uc-flarefox-settings-overlay .uc-flarefox-appearance-row {
+    align-items: flex-start !important;
+    flex-direction: column !important;
+    padding-block: 12px !important;
+  }
+
+  #uc-flarefox-settings-overlay .uc-flarefox-color-controls {
+    width: 100% !important;
+  }
+
+  #uc-flarefox-settings-overlay .uc-flarefox-settings-list {
+    max-height: 240px !important;
+  }
+}
+
+/* ========== 侧栏：顶让位 = chrome 实测高度，无额外空隙 ========== */
+:root:not([customizing], [chromehidden], [uc-window-popup]) #sidebar-box {
+  /*
+   * Firefox 原生 splitter 继续控制实际宽度。
+   * JS 只按前两行内容计算最小值，避免按钮被拖到侧边栏外。
+   */
+  min-width: var(--uc-sidebar-min-width, 0px) !important;
+  /* --uc-chrome-height 由 JS 设为 #nav-bar 底边；gap 为 0 时 Sidebery 紧贴其下。 */
+  padding-top: calc(var(--uc-chrome-height) + var(--uc-sidebar-gap, 4px)) !important;
+  box-sizing: border-box !important;
+  background: var(--uc-chrome-bg) !important;
+}
+
+/*
+ * 原生分隔条继续负责拖拽宽度。
+ * 背景与侧栏同色，避免侧栏与网页之间出现一条灰线（仅悬停时微微高亮提示可拖动）。
+ */
+:root:not([customizing], [chromehidden], [uc-window-popup]) #sidebar-splitter {
+  background-color: var(--ff-sidebar-bg, var(--uc-chrome-bg)) !important;
+  border: 0 !important;
+  outline: 0 !important;
+  box-shadow: none !important;
+}
+
+/*
+ * Firefox 160 Nova 给 #sidebar-box 画了一圈 --chrome-content-separator-color 边框，
+ * 网页区 .browserContainer 在靠侧栏一侧也画了一条：两条都去掉，侧栏与网页无缝衔接。
+ */
+:root:not([customizing], [chromehidden], [uc-window-popup]) #sidebar-box {
+  border: 0 !important;
+  border-radius: 0 !important;
+}
+
+:root:not([customizing], [chromehidden], [uc-window-popup]) #tabbrowser-tabbox .browserContainer {
+  border-inline: 0 !important;
+  border-start-start-radius: 0 !important;
+  border-start-end-radius: 0 !important;
+}
+
+:root:not([customizing], [chromehidden], [uc-window-popup]) #sidebar-splitter:hover {
+  background-color: color-mix(in srgb, var(--uc-chrome-fg) 14%, var(--ff-sidebar-bg, var(--uc-chrome-bg))) !important;
+}
+
+/*
+ * Firefox 152 enables the revamped native sidebar launcher on new profiles.
+ * Flarefox uses the real #sidebar-box for Sidebery, so the separate launcher and
+ * its splitter are redundant and must not consume a second vertical strip.
+ */
+:root:not([customizing], [chromehidden], [uc-window-popup]) #sidebar-main,
+:root:not([customizing], [chromehidden], [uc-window-popup]) #sidebar-launcher-splitter {
+  display: none !important;
+  visibility: collapse !important;
+  flex: 0 0 0 !important;
+  width: 0 !important;
+  min-width: 0 !important;
+  max-width: 0 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  pointer-events: none !important;
+}
+
+#sidebar-header {
+  display: none !important;
+}
+
+/* Firefox AI / AI Window 工具栏入口 — 不是扩展，不进第四行。 */
+:root:not([customizing], [chromehidden], [uc-window-popup]) #ai-window-toggle,
+:root:not([customizing], [chromehidden], [uc-window-popup]) #ai-window-toggle-button,
+:root:not([customizing], [chromehidden], [uc-window-popup]) #smartwindow-ask-button,
+:root:not([customizing], [chromehidden], [uc-window-popup]) #smart-window-ask-button,
+:root:not([customizing], [chromehidden], [uc-window-popup]) #nav-bar toolbarbutton[label="Ask"],
+:root:not([customizing], [chromehidden], [uc-window-popup]) #nav-bar toolbarbutton[tooltiptext*="Ask" i],
+:root:not([customizing], [chromehidden], [uc-window-popup]) #nav-bar toolbarbutton[tooltiptext*="chatbot" i],
+:root:not([customizing], [chromehidden], [uc-window-popup]) #nav-bar [id*="chatbot" i],
+:root:not([customizing], [chromehidden], [uc-window-popup]) #nav-bar [id*="genai" i],
+:root:not([customizing], [chromehidden], [uc-window-popup]) #nav-bar [id*="aichat" i],
+:root:not([customizing], [chromehidden], [uc-window-popup]) #uc-left-row3 toolbarbutton[label="Ask"],
+:root:not([customizing], [chromehidden], [uc-window-popup]) .browser-callout,
+:root:not([customizing], [chromehidden], [uc-window-popup]) .feature-callout,
+:root:not([customizing], [chromehidden], [uc-window-popup]) #selection-shortcut-action-panel,
+:root:not([customizing], [chromehidden], [uc-window-popup]) #ai-chatbot-button,
+:root:not([customizing], [chromehidden], [uc-window-popup]) #page-action-buttons #taskbar-tabs-button {
+  display: none !important;
+  visibility: collapse !important;
+  flex: 0 0 0 !important;
+  width: 0 !important;
+  min-width: 0 !important;
+  max-width: 0 !important;
+  height: 0 !important;
+  min-height: 0 !important;
+  max-height: 0 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  pointer-events: none !important;
+}
+
+/* ========== 全屏/网页视频全屏兼容 ==========
+ * 当进入 DOM 全屏（网页全屏看视频）或全屏收起导航栏时，隐藏所有 Flarefox 左栏与侧栏相关元素，
+ * 避免 fixed 定位的导航栏按钮及侧栏分隔条（#sidebar-splitter）侵入全屏画面。
+ */
+:root:not([customizing], [chromehidden], [uc-window-popup]):is([inDOMFullscreen], [fullscreenNavToolboxHidden]) #navigator-toolbox,
+:root:not([customizing], [chromehidden], [uc-window-popup]):is([inDOMFullscreen], [fullscreenNavToolboxHidden]) #navigator-toolbox-background,
+:root:not([customizing], [chromehidden], [uc-window-popup]):is([inDOMFullscreen], [fullscreenNavToolboxHidden]) #nav-bar {
+  display: none !important;
+  visibility: collapse !important;
+  width: 0 !important;
+  min-width: 0 !important;
+  max-width: 0 !important;
+  height: 0 !important;
+  min-height: 0 !important;
+  max-height: 0 !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  border: none !important;
+  box-shadow: none !important;
+  pointer-events: none !important;
+  opacity: 0 !important;
+}
+
+:root:not([customizing], [chromehidden], [uc-window-popup]):is([inDOMFullscreen], [fullscreenNavToolboxHidden]) #nav-bar * {
+  visibility: collapse !important;
+  pointer-events: none !important;
+}
+
+:root:not([customizing], [chromehidden], [uc-window-popup]):is([inDOMFullscreen], [fullscreenNavToolboxHidden]) #sidebar-box {
+  visibility: collapse !important;
+  width: 0 !important;
+  min-width: 0 !important;
+  max-width: 0 !important;
+  height: 0 !important;
+  min-height: 0 !important;
+  max-height: 0 !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  border: none !important;
+  background: transparent !important;
+  pointer-events: none !important;
+}
+
+:root:not([customizing], [chromehidden], [uc-window-popup]):is([inDOMFullscreen], [fullscreenNavToolboxHidden]) #sidebar-splitter,
+:root:not([customizing], [chromehidden], [uc-window-popup]):is([inDOMFullscreen], [fullscreenNavToolboxHidden]) #sidebar-container,
+:root:not([customizing], [chromehidden], [uc-window-popup]):is([inDOMFullscreen], [fullscreenNavToolboxHidden]) #sidebar-main,
+:root:not([customizing], [chromehidden], [uc-window-popup]):is([inDOMFullscreen], [fullscreenNavToolboxHidden]) #sidebar-launcher-splitter {
+  display: none !important;
+  visibility: collapse !important;
+  width: 0 !important;
+  min-width: 0 !important;
+  max-width: 0 !important;
+  height: 0 !important;
+  min-height: 0 !important;
+  max-height: 0 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: none !important;
+  background: transparent !important;
+  pointer-events: none !important;
+}
+
+:root:not([customizing], [chromehidden], [uc-window-popup]):is([inDOMFullscreen], [fullscreenNavToolboxHidden]) #uc-flarefox-settings-overlay {
+  display: none !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+
+/* ========== 弹窗/小窗口兼容 (Popup / OAuth) ==========
+ * 当窗口为弹出窗口（如 Google 登录授权、支付弹窗等）时，恢复原生布局，
+ * 避免 Flarefox 左栏、固定定位及侧边栏侵入弹窗。
+ */
+:root:is([chromehidden], [uc-window-popup]) #navigator-toolbox,
+:root:is([chromehidden], [uc-window-popup]) #navigator-toolbox-background,
+:root:is([chromehidden], [uc-window-popup]) #nav-bar {
+  position: static !important;
+  top: auto !important;
+  left: auto !important;
+  width: auto !important;
+  min-width: 0 !important;
+  max-width: none !important;
+  height: auto !important;
+  min-height: 0 !important;
+  max-height: none !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: none !important;
+  box-shadow: none !important;
+  z-index: auto !important;
+}
+
+:root:is([chromehidden], [uc-window-popup]) #uc-left-host {
+  display: none !important;
+}
+
+:root:is([chromehidden], [uc-window-popup]) #sidebar-box,
+:root:is([chromehidden], [uc-window-popup]) #sidebar-splitter,
+:root:is([chromehidden], [uc-window-popup]) #sidebar-container,
+:root:is([chromehidden], [uc-window-popup]) #sidebar-main,
+:root:is([chromehidden], [uc-window-popup]) #sidebar-launcher-splitter {
+  display: none !important;
+}
+
+} /* @media not -moz-pref("flarefox.disabled") */
