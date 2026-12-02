@@ -189,12 +189,12 @@ Firefox profile
 | Variable | Purpose |
 |---|---|
 | `FLAREFOX_PROFILE` | Profile folder to install into (default: the running profile, else Firefox's default profile) |
-| `FLAREFOX_REF` | Branch or tag to install, e.g. `v0.7.3` (default `main`) |
+| `FLAREFOX_REF` | Branch or tag to install, e.g. `v0.7.4` (default `main`) |
 | `FLAREFOX_REPO` | Install from another repository (default `sanhua1/flarefox`) |
 | `FLAREFOX_FIREFOX_APP` | macOS: path to Firefox.app |
 | `FLAREFOX_FIREFOX_ROOT` | Windows / Linux: Firefox program directory |
 
-Example: `curl -fsSL https://raw.githubusercontent.com/sanhua1/flarefox/main/install.sh | FLAREFOX_REF=v0.7.3 bash`
+Example: `curl -fsSL https://raw.githubusercontent.com/sanhua1/flarefox/main/install.sh | FLAREFOX_REF=v0.7.4 bash`
 
 ## Compatibility
 

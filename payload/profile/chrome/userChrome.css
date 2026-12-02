@@ -699,11 +699,86 @@
   fill: var(--uc-tab-highlight) !important;
 }
 
-/* Firefox 152 新版 HTTPS/证书按钮：与 URL 文字做 3px 视觉对齐。 */
-:root:not([customizing], [chromehidden], [uc-window-popup]) #uc-left-row2 #trust-icon-container {
-  position: relative !important;
-  top: -3px !important;
+/*
+ * 地址栏左侧图标（盾牌 / 证书 / 权限）垂直居中：
+ * Firefox 的 .urlbar-input-container 本身是 align-items: center，图标盒高度由
+ * --urlbar-basic-component-size（= urlbar 高度 − 内边距）决定，会自然居中。
+ * 不要再加 top 偏移之类的硬编码补丁（旧版的 top: -3px 在 Firefox 156+ 上让盾牌偏高）。
+ * 这里只确保这些盒子不被别的规则挤出中线。
+ * 注意不能改 position：Firefox 靠 position: relative 把“数据泄露”警告图标（::after）
+ * 和跟踪保护蓝点定位在盒子内部，改成 static 会让警告图标跑到网址文字中间。
+ *
+ * 以下地址栏适配均来自 tools/urlbar-probe（在真实 Firefox 里逐个点亮 75 种地址栏状态并测量）。
+ */
+:root:not([customizing], [chromehidden], [uc-window-popup])
+  #uc-left-row2
+  #urlbar
+  :is(#trust-icon-container, #tracking-protection-icon-container, #identity-box, #notification-popup-box) {
+  top: auto !important;
+  align-self: center !important;
 }
+
+/*
+ * 已阻止“弹出窗口”图标：Firefox 为旧版 SVG 加了 translateY(1px) 视觉补偿（Bug 1708716），
+ * 新版 SVG 本身已居中，补偿后反而比其它图标低约 1px。
+ */
+:root:not([customizing], [chromehidden], [uc-window-popup])
+  #uc-left-row2
+  #blocked-permissions-container > .popup-icon {
+  transform: none !important;
+}
+
+/*
+ * 窄地址栏防挤压（Flarefox 地址栏只有约 280px 宽）：
+ * - “不安全”文字会被压成竖排只剩一个字：只保留带底色的划线盾牌。
+ * - 容器名称文字：只保留彩色容器图标（名称在悬停提示里，Firefox 小窗口时也这么做）。
+ * - 网址文字至少保留 56px；页面操作按钮放不下时，从最左边（优先级最低）的按钮开始
+ *   “整个”隐藏，不会出现半截图标，收藏星始终完整（见下方 row-reverse + wrap 说明）。
+ */
+:root:not([customizing], [chromehidden], [uc-window-popup]) #uc-left-row2 #trust-label,
+:root:not([customizing], [chromehidden], [uc-window-popup]) #uc-left-row2 #userContext-label {
+  display: none !important;
+}
+
+:root:not([customizing], [chromehidden], [uc-window-popup]) #uc-left-row2 #userContext-icons {
+  margin-inline: 2px !important;
+}
+
+:root:not([customizing], [chromehidden], [uc-window-popup]) #uc-left-row2 #urlbar .urlbar-input-box {
+  min-width: 56px !important;
+}
+
+/*
+ * 页面操作区：从右往左排（row-reverse），一行放不下的按钮换到第二行，第二行被裁掉。
+ * 这样被挤掉的总是最左边的整个按钮。order 越小越靠右，用来保持 Firefox 原来的视觉顺序。
+ */
+:root:not([customizing], [chromehidden], [uc-window-popup]) #uc-left-row2 #page-action-buttons {
+  flex-direction: row-reverse !important;
+  flex-wrap: wrap !important;
+  align-content: flex-start !important;
+  flex-shrink: 1 !important;
+  min-width: 0 !important;
+  height: var(--urlbar-basic-component-size) !important;
+  max-height: var(--urlbar-basic-component-size) !important;
+  overflow: clip !important;
+}
+
+:root:not([customizing], [chromehidden], [uc-window-popup]) #uc-left-row2 #page-action-buttons > * {
+  flex-shrink: 0 !important;
+  order: 50;
+}
+:root:not([customizing], [chromehidden], [uc-window-popup]) #uc-left-row2 #page-action-buttons > #star-button-box { order: 0 !important; }
+:root:not([customizing], [chromehidden], [uc-window-popup]) #uc-left-row2 #page-action-buttons > [id^="pageAction-urlbar-"] { order: 1 !important; }
+:root:not([customizing], [chromehidden], [uc-window-popup]) #uc-left-row2 #page-action-buttons > #pageActionButton { order: 2 !important; }
+:root:not([customizing], [chromehidden], [uc-window-popup]) #uc-left-row2 #page-action-buttons > #share-button { order: 3 !important; }
+:root:not([customizing], [chromehidden], [uc-window-popup]) #uc-left-row2 #page-action-buttons > #split-view-button { order: 4 !important; }
+:root:not([customizing], [chromehidden], [uc-window-popup]) #uc-left-row2 #page-action-buttons > #urlbar-zoom-button { order: 5 !important; }
+:root:not([customizing], [chromehidden], [uc-window-popup]) #uc-left-row2 #page-action-buttons > #translations-button { order: 6 !important; }
+:root:not([customizing], [chromehidden], [uc-window-popup]) #uc-left-row2 #page-action-buttons > #taskbar-tabs-button { order: 7 !important; }
+:root:not([customizing], [chromehidden], [uc-window-popup]) #uc-left-row2 #page-action-buttons > #picture-in-picture-button { order: 8 !important; }
+:root:not([customizing], [chromehidden], [uc-window-popup]) #uc-left-row2 #page-action-buttons > #reader-mode-button { order: 9 !important; }
+:root:not([customizing], [chromehidden], [uc-window-popup]) #uc-left-row2 #page-action-buttons > #userContext-icons { order: 10 !important; }
+:root:not([customizing], [chromehidden], [uc-window-popup]) #uc-left-row2 #page-action-buttons > toolbartabstop { order: 99 !important; }
 
 /* 特殊组合控件也严格占用一个 24×26 槽位。 */
 :root:not([customizing], [chromehidden], [uc-window-popup]) :is(#uc-left-row1, #uc-left-quick-actions) > :is(#PanelUI-button, #stop-reload-button) {

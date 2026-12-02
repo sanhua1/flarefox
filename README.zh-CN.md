@@ -174,12 +174,12 @@ Firefox 配置文件
 | 变量 | 作用 |
 |---|---|
 | `FLAREFOX_PROFILE` | 指定配置文件目录（默认：正在运行的配置文件，否则 Firefox 的默认配置文件） |
-| `FLAREFOX_REF` | 安装某个分支或标签，例如 `v0.7.3`（默认 `main`） |
+| `FLAREFOX_REF` | 安装某个分支或标签，例如 `v0.7.4`（默认 `main`） |
 | `FLAREFOX_REPO` | 从其他仓库安装（默认 `sanhua1/flarefox`） |
 | `FLAREFOX_FIREFOX_APP` | macOS：Firefox.app 路径 |
 | `FLAREFOX_FIREFOX_ROOT` | Windows / Linux：Firefox 程序目录 |
 
-例：`curl -fsSL https://raw.githubusercontent.com/sanhua1/flarefox/main/install.sh | FLAREFOX_REF=v0.7.3 bash`
+例：`curl -fsSL https://raw.githubusercontent.com/sanhua1/flarefox/main/install.sh | FLAREFOX_REF=v0.7.4 bash`
 
 ## 兼容性
 

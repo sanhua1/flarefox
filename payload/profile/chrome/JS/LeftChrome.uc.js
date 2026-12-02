@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name            LeftChrome
-// @description     PLAN.md v0.7.3 - on/off switch (flarefox.disabled) and uninstaller support
-// @version         0.7.3
+// @description     PLAN.md v0.7.4 - urlbar icon alignment fixes (see tools/urlbar-probe)
+// @version         0.7.4
 // @author          local
 // ==/UserScript==
 
@@ -118,6 +118,7 @@
  *   v0.7.1 syncs a single timestamped envelope merged per setting (last writer wins, schema-evolution safe).
  *   v0.7.2 adds the Flarefox logo (chrome://flarefox/content/icons/flarefox.svg) to pages, sidebar and menu.
  *   v0.7.3 adds an on/off switch: flarefox.disabled leaves Firefox stock except a "Turn Flarefox on" menu item.
+ *   v0.7.4 fixes urlbar icon alignment/crowding (measured with tools/urlbar-probe) and adds a dev eval hook.
  *
  * SAFE: no style MutationObserver loops.
  */
@@ -137,7 +138,7 @@
   const PREF_SIDEBERY_CSS_BACKUP = "flarefox.sideberyCssBackup.v1";
   const PREF_SIDEBERY_THEME_SYNC = "flarefox.sideberyThemeSync.v1";
   const PREF_ACCENT_SHEET = "flarefox.accentSheet.v1";
-  const FLAREFOX_VERSION = "0.7.3";
+  const FLAREFOX_VERSION = "0.7.4";
   const SETTINGS_URL = "chrome://flarefox/content/settings.html";
   const LOGO_URL = "chrome://flarefox/content/icons/flarefox.svg";
   const ServicesApi = (() => {
@@ -3543,6 +3544,66 @@
     window.addEventListener("unload", () => clearInterval(timer), { once: true });
   }
 
+  /**
+   * 开发用脚本执行钩子（默认关闭；开发 profile 的 user.js 设 flarefox.dev.evalHook=true）。
+   * 用于 agent 在真实浏览器里做诊断（例如 tools/urlbar-probe.sh 统计地址栏图标）：
+   *   1. 把脚本放到 <profile>/flarefox-dev-eval.js，脚本里定义 async function main(ctx)
+   *   2. 写入 <profile>/flarefox-eval.request
+   *   3. 最近活动的浏览器窗口加载并执行 main({ window, document })，返回值 JSON 化后写入
+   *      <profile>/flarefox-eval.result.json（出错时写 { error, stack }）
+   * 只读取 profile 目录内的固定文件名，pref 关闭时完全不轮询。
+   */
+  function bindDevEvalHook() {
+    let enabled = false;
+    try {
+      enabled = Services.prefs.getBoolPref("flarefox.dev.evalHook", false);
+    } catch (_) {}
+    if (!enabled) return;
+    const dir = PathUtils.profileDir;
+    const reqPath = PathUtils.join(dir, "flarefox-eval.request");
+    const scriptPath = PathUtils.join(dir, "flarefox-dev-eval.js");
+    const resultPath = PathUtils.join(dir, "flarefox-eval.result.json");
+    let busy = false;
+    const timer = setInterval(async () => {
+      if (busy) return;
+      if (Services.wm.getMostRecentWindow("navigator:browser") !== win) return;
+      busy = true;
+      try {
+        if (!(await IOUtils.exists(reqPath))) return;
+        try {
+          await IOUtils.remove(reqPath, { ignoreAbsent: false });
+        } catch (_) {
+          return;
+        }
+        let out;
+        try {
+          // file:// 不能用 loadSubScript；读入文本后在以本窗口为原型的系统沙箱里执行
+          const code = await IOUtils.readUTF8(scriptPath);
+          const sb = Components.utils.Sandbox(win, {
+            sandboxPrototype: win,
+            wantXrays: false,
+            sandboxName: "flarefox-dev-eval",
+          });
+          Components.utils.evalInSandbox(code, sb, "latest", "flarefox-dev-eval.js", 1);
+          if (typeof sb.main !== "function") throw new Error("flarefox-dev-eval.js must define main()");
+          const limit = new Promise((_, reject) =>
+            setTimeout(() => reject(new Error("dev eval timed out after 120s")), 120000)
+          );
+          out = await Promise.race([sb.main({ window: win, document: doc }), limit]);
+        } catch (e) {
+          out = { error: String(e), stack: e?.stack || "" };
+        }
+        await IOUtils.writeUTF8(resultPath, JSON.stringify(out ?? null));
+        logAlways("dev eval hook: result written");
+      } catch (e) {
+        console.error("[Flarefox] dev eval hook failed", e);
+      } finally {
+        busy = false;
+      }
+    }, 1000);
+    window.addEventListener("unload", () => clearInterval(timer), { once: true });
+  }
+
   function bindFlarefoxModules() {
     if (win.__ucFlarefoxModulesBound) return;
     win.__ucFlarefoxModulesBound = true;
@@ -3750,10 +3811,11 @@
       bindTabSync();
       bindFlarefoxModules();
       bindDevQuitHook();
+      bindDevEvalHook();
       ensurePreferredSidebar();
       bindThemeSync();
       root.setAttribute("uc-left-chrome", "ready");
-      logAlways("ready v0.7.3 (on/off switch)");
+      logAlways("ready v0.7.4 (urlbar alignment)");
     };
 
     if ($("nav-bar")) boot();
