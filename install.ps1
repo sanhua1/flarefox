@@ -63,7 +63,13 @@ function Test-FirefoxRunning { return [bool](Get-Process firefox -ErrorAction Si
 function Stop-FirefoxGracefully {
     if (-not (Test-FirefoxRunning)) { return }
     Write-Log (M 'Closing Firefox (normal quit, your session is saved)...' '正在关闭 Firefox（正常退出，会话会被保存）...')
-    & taskkill.exe /IM firefox.exe 2>&1 | Out-Null
+    # taskkill (no /F) prints "cannot terminate process" for Firefox's windowless child processes;
+    # they exit with the main process anyway. Under $ErrorActionPreference='Stop', Windows PowerShell 5.1
+    # turns redirected native stderr into a terminating error, so relax it for this call only.
+    # Success is decided by the wait loop below, not by taskkill's exit code.
+    $prevEap = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try { & taskkill.exe /IM firefox.exe *> $null } catch { } finally { $ErrorActionPreference = $prevEap }
     for ($i = 0; $i -lt 120; $i++) {
         if (-not (Test-FirefoxRunning)) { Start-Sleep -Seconds 1; return }
         Start-Sleep -Milliseconds 250
