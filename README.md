@@ -31,6 +31,9 @@ Flarefox is neither a new browser nor an extension. It runs in Firefox's privile
 - **Native tree-tabs sidebar** — built-in tree tabs (nesting, collapsing, dragging whole subtrees, pinned tabs,
   search, recently closed) working directly on Firefox's own tab data: no extension sandbox, no startup flicker,
   and the tree survives restarts.
+- **Bookmarks panel in the sidebar** — switch between tabs and bookmarks from the sidebar top bar (or Ctrl+B).
+  It uses Firefox's own bookmarks with the native context menu, editing and drag-and-drop; tabs can be dragged
+  straight into bookmarks.
 - **Automatic tab discarding** — unloads background tabs by time or by list to save memory; tabs that play audio,
   hold form input or are pinned are protected. The tab context menu adds "Discard now / Don't auto-discard /
   Never discard this site".

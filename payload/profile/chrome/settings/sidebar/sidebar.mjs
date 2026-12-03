@@ -1,3 +1,6 @@
+// 书签面板 UI 需要本文档的 document，必须作为普通 ES 模块导入（不能用 ChromeUtils.importESModule）
+import { createBookmarksPanel } from "chrome://flarefox/content/sidebar/bookmarks-panel.mjs";
+
 /* Flarefox: native privileged tree-tabs sidebar UI.
  *
  * 性能与稳定性设计：
@@ -11,6 +14,7 @@ const FlarefoxDiscard = ChromeUtils.importESModule("chrome://flarefox/content/mo
 const FlarefoxHistory = ChromeUtils.importESModule("chrome://flarefox/content/modules/FlarefoxHistory.sys.mjs");
 const { computeTreeGuides } = ChromeUtils.importESModule("chrome://flarefox/content/sidebar/tree-logic.mjs");
 const FlarefoxSync = ChromeUtils.importESModule("chrome://flarefox/content/modules/FlarefoxSync.sys.mjs");
+const FlarefoxBookmarks = ChromeUtils.importESModule("chrome://flarefox/content/modules/FlarefoxBookmarks.sys.mjs");
 
 const topWin = window.browsingContext?.topChromeWindow || window.top;
 const ctrl = FlarefoxTabs.getController(topWin);
@@ -21,6 +25,13 @@ const IS_ZH = lang.toLowerCase().startsWith("zh");
 const STR = IS_ZH
   ? {
       tabs: "标签页",
+      bookmarks: "书签（Ctrl+B 切换）",
+      bmSearchPh: "搜索书签…",
+      bmDropInside: "放入文件夹",
+      bmUntitledFolder: "（无标题文件夹）",
+      bmEmpty: "没有书签",
+      bmNoResults: "没有匹配的书签",
+      foldAllBm: "折叠 / 展开全部文件夹",
       newTab: "新建标签页",
       history: "历史记录",
       recentlyClosed: "最近关闭的标签页",
@@ -49,6 +60,13 @@ const STR = IS_ZH
     }
   : {
       tabs: "Tabs",
+      bookmarks: "Bookmarks (Ctrl+B to switch)",
+      bmSearchPh: "Search bookmarks…",
+      bmDropInside: "Into folder",
+      bmUntitledFolder: "(Untitled folder)",
+      bmEmpty: "No bookmarks",
+      bmNoResults: "No matching bookmarks",
+      foldAllBm: "Collapse / expand all folders",
       newTab: "New Tab",
       history: "History",
       recentlyClosed: "Recently closed tabs",
@@ -90,6 +108,10 @@ const elApp = document.getElementById("app");
 const elTopBar = document.getElementById("top-bar");
 const elPanelPill = document.getElementById("panel-pill");
 const elCountBadge = document.getElementById("tab-count-badge");
+const elPillBookmarks = document.getElementById("panel-pill-bookmarks");
+const elBmViewport = document.getElementById("bookmarks-viewport");
+const elBmList = document.getElementById("bookmarks-view");
+const elBmEmpty = document.getElementById("bookmarks-empty");
 const elBtnFoldAll = document.getElementById("btn-fold-all");
 const elBtnTopSettings = document.getElementById("btn-top-settings");
 const elPinned = document.getElementById("pinned-bar");
@@ -122,6 +144,7 @@ elBottomNew.title = STR.newTab;
 elBtnRecent.title = STR.recentlyClosed;
 elBtnHistory.title = STR.history;
 elBtnSettings.title = STR.settings;
+elPillBookmarks.title = STR.bookmarks;
 
 // ---------------------------------------------------------------------------
 // 主题同步：从主窗口 :root 同步实时调色板，确保背景为实色（防止透明残影）
@@ -210,6 +233,8 @@ Services.prefs.addObserver(FlarefoxDiscard.DISCARD_PREF, discardPrefObserver);
 let snapshot = { pinned: [], normal: [], visible: [], byId: new Map() };
 let settings = FlarefoxTabs.readTabsSettings();
 let searchQuery = "";
+let bmQuery = "";
+let panel = "tabs"; // "tabs" | "bookmarks"（每个窗口一份，见 FlarefoxBookmarks.setPanel）
 let lastActiveId = "";
 
 const rowById = new Map(); // tabId -> HTMLElement
@@ -562,6 +587,14 @@ function renderAll() {
 // ---------------------------------------------------------------------------
 
 function setSearchQuery(next, scrollBack = false) {
+  if (panel === "bookmarks") {
+    bmQuery = next || "";
+    elSearchBox.dataset.empty = bmQuery ? "false" : "true";
+    elSearchClear.hidden = !bmQuery;
+    if (elSearchInput.value !== bmQuery) elSearchInput.value = bmQuery;
+    bmPanel.setQuery(bmQuery);
+    return;
+  }
   searchQuery = next || "";
   const isEmpty = searchQuery.length === 0;
   elSearchBox.dataset.empty = isEmpty ? "true" : "false";
@@ -583,6 +616,8 @@ elSearchInput.addEventListener("keydown", (e) => {
     e.preventDefault();
     setSearchQuery("", true);
     elSearchInput.blur();
+  } else if (e.key === "Enter" && panel === "bookmarks") {
+    if (bmPanel.openFirst(e)) setSearchQuery("", true);
   } else if (e.key === "Enter") {
     const first = elTabsList.firstElementChild;
     const id = first?.dataset?.tabId;
@@ -931,11 +966,60 @@ function setDrop(drop, visual, line) {
   }
 }
 
+// 拖动标签悬停在面板按钮上 ≈0.4 秒：切换面板（拖到书签面板 = 为标签添加书签）
+const PANEL_HOVER_MS = 400;
+let panelHoverTimer = 0;
+let panelHoverTarget = "";
+
+function clearPanelHover() {
+  clearTimeout(panelHoverTimer);
+  panelHoverTimer = 0;
+  panelHoverTarget = "";
+  elPanelPill.classList.remove("drop-hover");
+  elPillBookmarks.classList.remove("drop-hover");
+}
+
+/** 返回 true = 指针在某个面板按钮上（本帧不再做其他判定）。 */
+function evaluatePanelHover(x, y) {
+  for (const pill of [elPanelPill, elPillBookmarks]) {
+    if (!inRect(pill.getBoundingClientRect(), x, y)) continue;
+    const target = pill.dataset.panel;
+    if (target === panel) return true;
+    if (panelHoverTarget !== target) {
+      clearPanelHover();
+      panelHoverTarget = target;
+      pill.classList.add("drop-hover");
+      panelHoverTimer = setTimeout(() => {
+        clearPanelHover();
+        if (!activeDrag) return;
+        FlarefoxBookmarks.setPanel(topWin, target);
+        geomDirty = true;
+        scheduleEvaluate();
+      }, PANEL_HOVER_MS);
+    }
+    return true;
+  }
+  if (panelHoverTarget) clearPanelHover();
+  return false;
+}
+
 function evaluateDrop() {
   if (!activeDrag || !ctrl) return;
-  if (geomDirty || !geom) buildGeometry();
   const x = activeDrag.lastX;
   const y = activeDrag.lastY;
+  if (evaluatePanelHover(x, y)) {
+    if (panel === "bookmarks") bmPanel.external.end();
+    clearHoverExpand();
+    setDrop(null, null, null);
+    return;
+  }
+  if (panel === "bookmarks") {
+    stopEdgeScroll();
+    const ins = bmPanel.external.evaluate(x, y);
+    setDrop(ins ? { kind: "bookmark", tabId: "", zone: `${ins.parentGuid}:${ins.index}`, ins } : null, null, null);
+    return;
+  }
+  if (geomDirty || !geom) buildGeometry();
   updateEdgeScroll(y);
 
   // 1) 固定区：命中固定标签或顶部接收区
@@ -1179,6 +1263,8 @@ function finishDrag(commit) {
   }
 
   clearHoverExpand();
+  clearPanelHover();
+  bmPanel.external.end();
   stopEdgeScroll();
   applyDragVisual(new Map());
   setPinZone(false);
@@ -1203,7 +1289,10 @@ function finishDrag(commit) {
   let moved = false;
   if (commit && drag && drop && ctrl) {
     try {
-      if (drop.kind === "normal" && drop.tabId) {
+      if (drop.kind === "bookmark" && drop.ins) {
+        bookmarkTabs(drag.subtreeIds, drop.ins);
+        moved = false;
+      } else if (drop.kind === "normal" && drop.tabId) {
         moved = ctrl.dropNormalTab(drag.tabId, drop.tabId, drop.zone);
       } else if (drop.kind === "pinned") {
         moved = ctrl.dropToPinned(drag.tabId, drop.tabId, drop.insertBefore);
@@ -1223,6 +1312,21 @@ function finishDrag(commit) {
     setTimeout(() => {
       suppressNextClick = false;
     }, 60);
+  }
+}
+
+/** 把拖到书签面板的标签（含整棵子树，按顺序）添加为书签。 */
+async function bookmarkTabs(ids, ins) {
+  let index = ins.index;
+  for (const id of ids) {
+    const t = snapshot.byId?.get?.(id) || (snapshot.pinned || []).find((p) => p.id === id);
+    if (!t?.url || !/^(https?|file|ftp|about|moz-extension|chrome):/i.test(t.url)) continue;
+    try {
+      await FlarefoxBookmarks.insertBookmark({ parentGuid: ins.parentGuid, index, url: t.url, title: t.title });
+      if (index >= 0) index += 1;
+    } catch (e) {
+      console.error("[FlarefoxTabsSidebar] bookmark tab failed", e);
+    }
   }
 }
 
@@ -1399,7 +1503,10 @@ const openSettings = () => {
   }
 };
 
-elBtnFoldAll.addEventListener("click", () => ctrl?.toggleFoldAll());
+elBtnFoldAll.addEventListener("click", () => {
+  if (panel === "bookmarks") bmPanel.toggleAll();
+  else ctrl?.toggleFoldAll();
+});
 elBtnTopSettings.addEventListener("click", openSettings);
 elInlineNew.addEventListener("click", () => ctrl?.createNewTab());
 elBottomNew.addEventListener("click", () => ctrl?.createNewTab());
@@ -1437,12 +1544,82 @@ elBtnHistory.addEventListener("click", () => {
   }
 });
 
+// ---------------------------------------------------------------------------
+// 面板：标签页 / 书签（Ctrl+B、菜单里的“书签侧栏”由 LeftChrome.uc.js 转到这里）
+// ---------------------------------------------------------------------------
+
+function getOpenUrls() {
+  const urls = new Set();
+  let activeUrl = "";
+  for (const list of [snapshot.pinned || [], snapshot.normal || []]) {
+    for (const t of list) {
+      if (!t.url) continue;
+      urls.add(t.url);
+      if (t.active) activeUrl = t.url;
+    }
+  }
+  return { urls, activeUrl };
+}
+
+const bmPanel = createBookmarksPanel({
+  topWin,
+  STR,
+  viewport: elBmViewport,
+  list: elBmList,
+  empty: elBmEmpty,
+  fallbackFavicon: FALLBACK_FAVICON,
+  getOpenUrls,
+  onQueryReset: () => {
+    bmQuery = "";
+    if (panel === "bookmarks") setSearchQuery("");
+  },
+});
+
+function applyPanel(next) {
+  const changed = next !== panel;
+  panel = next === "bookmarks" ? "bookmarks" : "tabs";
+  elApp.dataset.panel = panel;
+  elPanelPill.classList.toggle("is-selected", panel === "tabs");
+  elPillBookmarks.classList.toggle("is-selected", panel === "bookmarks");
+  elPanelPill.setAttribute("aria-selected", panel === "tabs" ? "true" : "false");
+  elPillBookmarks.setAttribute("aria-selected", panel === "bookmarks" ? "true" : "false");
+  elBtnFoldAll.title = panel === "bookmarks" ? STR.foldAllBm : STR.foldAll;
+  elSearchInput.placeholder = panel === "bookmarks" ? STR.bmSearchPh : STR.searchPh;
+  bmPanel.setActive(panel === "bookmarks");
+  if (!changed) return;
+  // 每个面板各自保留搜索词
+  const q = panel === "bookmarks" ? bmQuery : searchQuery;
+  elSearchBox.dataset.empty = q ? "false" : "true";
+  elSearchClear.hidden = !q;
+  elSearchInput.value = q;
+  if (panel === "tabs") requestAnimationFrame(() => scrollToActive(true));
+}
+
+for (const pill of [elPanelPill, elPillBookmarks]) {
+  pill.addEventListener("click", () => FlarefoxBookmarks.setPanel(topWin, pill.dataset.panel));
+}
+
+const unsubscribePanel = FlarefoxBookmarks.onPanelChange(topWin, (next, detail) => {
+  applyPanel(next);
+  const reveal = detail?.reveal || FlarefoxBookmarks.takePendingReveal(topWin);
+  if (reveal) {
+    FlarefoxBookmarks.takePendingReveal(topWin);
+    bmPanel.reveal(reveal);
+  }
+});
+applyPanel(FlarefoxBookmarks.getPanel(topWin));
+{
+  const reveal = FlarefoxBookmarks.takePendingReveal(topWin);
+  if (reveal) bmPanel.reveal(reveal);
+}
+
 // 订阅树形状态变更
 const unsubscribe = ctrl
   ? ctrl.subscribe((nextSnapshot, nextSettings) => {
       snapshot = nextSnapshot;
       settings = nextSettings;
       renderAll();
+      if (panel === "bookmarks") bmPanel.refreshOpenState();
     })
   : () => {};
 
@@ -1451,6 +1628,8 @@ window.addEventListener(
   () => {
     unsubscribe();
     unsubscribeSync();
+    unsubscribePanel();
+    bmPanel.destroy();
     themeObserver?.disconnect();
     try {
       Services.prefs.removeObserver(FlarefoxDiscard.DISCARD_PREF, discardPrefObserver);

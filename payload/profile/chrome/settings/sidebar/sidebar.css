@@ -893,3 +893,173 @@ body {
   border-radius: 50%;
   background: var(--sb-active-border);
 }
+
+/* ------------------------------------------------------------------------- */
+/* 面板切换（标签页 / 书签）                                                  */
+/* ------------------------------------------------------------------------- */
+
+.panel-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.panel-switch .panel-pill {
+  cursor: pointer;
+  border-color: transparent;
+  background: transparent;
+  color: var(--sb-fg-muted);
+  transition: background-color 80ms ease, border-color 80ms ease, color 80ms ease;
+}
+
+.panel-switch .panel-pill:hover {
+  background: var(--sb-hover-bg);
+  color: var(--sb-fg);
+}
+
+.panel-switch .panel-pill.is-selected {
+  border-color: color-mix(in srgb, var(--sb-active-bg) 75%, transparent);
+  background: color-mix(in srgb, var(--sb-active-bg) 18%, transparent);
+  color: var(--sb-fg);
+}
+
+/* 拖动标签悬停在书签按钮上：提示即将切到书签面板 */
+.panel-switch .panel-pill.drop-hover {
+  border-color: var(--sb-active-border);
+  background: color-mix(in srgb, var(--sb-active-bg) 50%, transparent);
+  color: var(--sb-active-fg);
+}
+
+.sidebar-root[data-panel="bookmarks"] :is(#pinned-bar, #tabs-viewport, #bottom-new-tab) {
+  display: none !important;
+}
+
+.sidebar-root:not([data-panel="bookmarks"]) #bookmarks-viewport {
+  display: none !important;
+}
+
+/* ------------------------------------------------------------------------- */
+/* 书签面板                                                                   */
+/* ------------------------------------------------------------------------- */
+
+.bm-row {
+  cursor: default;
+}
+
+/* 没有缓存图标的网址会得到 Firefox 默认图标（context-fill 的 SVG），需要给出填充色才可见 */
+.bm-row .fav-img {
+  border-radius: 2px;
+  -moz-context-properties: fill, fill-opacity;
+  fill: currentColor;
+  fill-opacity: 0.7;
+}
+
+.bm-folder .fav-img,
+.bm-row .fav-img[src^="chrome:"] {
+  -moz-context-properties: fill, fill-opacity;
+  fill: currentColor;
+  fill-opacity: 0.85;
+  border-radius: 0;
+}
+
+.bm-text {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.bm-title {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.bm-path {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  font-size: calc(var(--sb-font-size) - 2px);
+  color: var(--sb-fg-muted);
+}
+
+.bm-count {
+  flex: 0 0 auto;
+  min-width: 16px;
+  padding: 0 4px;
+  border-radius: 6px;
+  font-size: 10px;
+  line-height: 14px;
+  text-align: center;
+  color: var(--sb-fg-muted);
+  background: color-mix(in srgb, var(--sb-fg) 8%, transparent);
+}
+
+.bm-count:empty {
+  display: none;
+}
+
+.bm-root .bm-title {
+  font-weight: 600;
+}
+
+/* 已在本窗口打开的书签：文字更亮 + 左侧小圆点；当前标签页对应的书签：主色细边框 */
+.bm-bookmark:not(.is-open) .bm-title {
+  opacity: 0.78;
+}
+
+.bm-bookmark.is-open .fav-wrap::after {
+  content: "";
+  position: absolute;
+  left: -5px;
+  top: 50%;
+  width: 3px;
+  height: 3px;
+  margin-top: -1.5px;
+  border-radius: 50%;
+  background: var(--sb-fg);
+}
+
+.bm-bookmark.is-current {
+  border-color: color-mix(in srgb, var(--sb-active-border) 70%, transparent);
+}
+
+.bm-row.is-revealed {
+  background: color-mix(in srgb, var(--sb-active-bg) 55%, transparent);
+  border-color: var(--sb-active-border);
+}
+
+/* 分隔线 */
+.bm-sep-line {
+  display: none;
+}
+
+.bm-separator {
+  height: calc(var(--sb-row-height) / 2);
+  contain-intrinsic-size: 0 calc(var(--sb-row-height) / 2);
+}
+
+.bm-separator :is(.fav-wrap, .bm-text, .bm-count) {
+  display: none;
+}
+
+.bm-separator .bm-sep-line {
+  display: block;
+  flex: 1 1 auto;
+  height: 0;
+  border-top: 1px solid var(--sb-border);
+}
+
+.bm-row.is-drag-source {
+  opacity: 0.4;
+}
+
+.bm-viewport .drop-line {
+  width: 100px;
+}
+
+.bm-empty {
+  padding: 16px 8px;
+  text-align: center;
+  color: var(--sb-fg-muted);
+  font-size: calc(var(--sb-font-size) - 1px);
+}

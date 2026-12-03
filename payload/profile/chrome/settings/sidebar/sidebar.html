@@ -11,11 +11,16 @@
   <body>
     <div id="app" class="sidebar-root" data-density="compact" data-font-size="m" data-close-btn="hover" data-tree-lines="true">
       <header id="top-bar" class="top-bar">
-        <div id="panel-pill" class="panel-pill" title="标签页">
-          <svg class="icon" viewBox="0 0 16 16" aria-hidden="true">
-            <path d="M2.5 4h11M2.5 8h11M2.5 12h7.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" fill="none" />
-          </svg>
-          <span id="tab-count-badge" class="panel-count">0</span>
+        <div class="panel-switch" role="tablist">
+          <div id="panel-pill" class="panel-pill is-selected" data-panel="tabs" role="tab" title="标签页">
+            <svg class="icon" viewBox="0 0 16 16" aria-hidden="true">
+              <path d="M2.5 4h11M2.5 8h11M2.5 12h7.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" fill="none" />
+            </svg>
+            <span id="tab-count-badge" class="panel-count">0</span>
+          </div>
+          <div id="panel-pill-bookmarks" class="panel-pill" data-panel="bookmarks" role="tab" title="书签">
+            <img class="ff-icon" src="chrome://browser/skin/bookmark-hollow.svg" alt="" />
+          </div>
         </div>
         <div class="top-actions">
           <button type="button" id="btn-fold-all" class="bar-btn" title="折叠 / 展开全部层级">
@@ -38,6 +43,11 @@
             <path d="M8 3.2v9.6M3.2 8h9.6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" fill="none" />
           </svg>
         </button>
+      </main>
+
+      <main id="bookmarks-viewport" class="tabs-viewport bm-viewport" tabindex="0" role="tree" aria-label="Bookmarks">
+        <div id="bookmarks-view" class="tabs-list bm-list"></div>
+        <div id="bookmarks-empty" class="bm-empty" hidden></div>
       </main>
 
       <button type="button" id="bottom-new-tab" class="inline-new-tab bottom-new-tab" title="新建标签页" hidden>

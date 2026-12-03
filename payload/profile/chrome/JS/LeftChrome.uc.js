@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name            LeftChrome
-// @description     PLAN.md v0.7.4 - urlbar icon alignment fixes (see tools/urlbar-probe)
-// @version         0.7.4
+// @description     PLAN.md v0.7.5 - bookmarks panel in the native sidebar
+// @version         0.7.5
 // @author          local
 // ==/UserScript==
 
@@ -119,6 +119,7 @@
  *   v0.7.2 adds the Flarefox logo (chrome://flarefox/content/icons/flarefox.svg) to pages, sidebar and menu.
  *   v0.7.3 adds an on/off switch: flarefox.disabled leaves Firefox stock except a "Turn Flarefox on" menu item.
  *   v0.7.4 fixes urlbar icon alignment/crowding (measured with tools/urlbar-probe) and adds a dev eval hook.
+ *   v0.7.5 adds a bookmarks panel to the native sidebar (Ctrl+B switches tabs ↔ bookmarks).
  *
  * SAFE: no style MutationObserver loops.
  */
@@ -138,7 +139,7 @@
   const PREF_SIDEBERY_CSS_BACKUP = "flarefox.sideberyCssBackup.v1";
   const PREF_SIDEBERY_THEME_SYNC = "flarefox.sideberyThemeSync.v1";
   const PREF_ACCENT_SHEET = "flarefox.accentSheet.v1";
-  const FLAREFOX_VERSION = "0.7.4";
+  const FLAREFOX_VERSION = "0.7.5";
   const SETTINGS_URL = "chrome://flarefox/content/settings.html";
   const LOGO_URL = "chrome://flarefox/content/icons/flarefox.svg";
   const ServicesApi = (() => {
@@ -3292,6 +3293,57 @@
     return true;
   }
 
+  /**
+   * 书签面板接管（原生树形侧栏开启时）：
+   * - Ctrl+B / 菜单“书签侧栏”/ 书签菜单“在侧栏中显示”（toggle）→ 在 Flarefox 侧栏里切换 标签页 ↔ 书签；
+   * - 其他打开原生书签侧栏的路径（show / showInitially / “在文件夹中显示”都经过 _show）→ 改为显示 Flarefox 侧栏的书签面板；
+   * - 打开了别的侧栏（扩展、同步标签页…）时，再按一次它的开关 = 回到 Flarefox 侧栏，而不是把侧栏整个关掉。
+   * Flarefox 隐藏了原生侧栏头部的切换菜单，没有这层接管就回不到标签页侧栏。
+   */
+  function bindBookmarksPanel(Tabs) {
+    const SC = win.SidebarController;
+    const Bm = loadFlarefoxModule(BOOKMARKS_MODULE_URL);
+    if (!SC || !Bm || SC.__ucZfBookmarksWrapped) return;
+    SC.__ucZfBookmarksWrapped = true;
+    const BM_ID = Bm.NATIVE_BOOKMARKS_SIDEBAR_ID;
+    const FLARE_ID = Tabs.SIDEBAR_COMMAND_ID;
+    const active = () => {
+      try {
+        return Boolean(Tabs.readTabsSettings().nativeSidebar) && registerNativeTabsSidebar();
+      } catch (_) {
+        return false;
+      }
+    };
+
+    const origToggle = SC.toggle;
+    SC.toggle = function (commandID, ...rest) {
+      if (active() && !win.CustomizationHandler?.isCustomizing?.()) {
+        const flareShown = this.isOpen && this.currentID === FLARE_ID;
+        if (commandID === BM_ID) {
+          if (flareShown && Bm.getPanel(win) === "bookmarks") {
+            Bm.setPanel(win, "tabs");
+            return Promise.resolve();
+          }
+          Bm.setPanel(win, "bookmarks");
+          return flareShown ? Promise.resolve() : this.show(FLARE_ID);
+        }
+        if (commandID && commandID !== FLARE_ID && this.isOpen && this.currentID === commandID) {
+          return this.show(FLARE_ID);
+        }
+      }
+      return origToggle.call(this, commandID, ...rest);
+    };
+
+    const origShowImpl = SC._show;
+    SC._show = function (commandID, ...rest) {
+      if (commandID === BM_ID && active()) {
+        Bm.setPanel(win, "bookmarks");
+        return origShowImpl.call(this, FLARE_ID, ...rest);
+      }
+      return origShowImpl.call(this, commandID, ...rest);
+    };
+  }
+
   /** 根据设置打开首选侧栏：优先原生特权树形侧栏，关闭时回退到 Sidebery。 */
   function ensurePreferredSidebar(attempt = 0) {
     const Tabs = loadFlarefoxModule(TABS_MODULE_URL);
@@ -3409,6 +3461,7 @@
   const HISTORY_MODULE_URL = "chrome://flarefox/content/modules/FlarefoxHistory.sys.mjs";
   const TABS_MODULE_URL = "chrome://flarefox/content/modules/FlarefoxTabs.sys.mjs";
   const SYNC_MODULE_URL = "chrome://flarefox/content/modules/FlarefoxSync.sys.mjs";
+  const BOOKMARKS_MODULE_URL = "chrome://flarefox/content/modules/FlarefoxBookmarks.sys.mjs";
   const POWER_MODULE_URL = "chrome://flarefox/content/modules/FlarefoxPower.sys.mjs";
   const SIDEBERY_MARK_RULE = {
     selector: '.Tab[data-discarded="true"] .title::before',
@@ -3622,6 +3675,7 @@
       try {
         Tabs.attachWindow(win);
         registerNativeTabsSidebar();
+        bindBookmarksPanel(Tabs);
         const unsubTabs = Tabs.onSettingsChanged(() => {
           ensurePreferredSidebar(0);
         });
@@ -3815,7 +3869,7 @@
       ensurePreferredSidebar();
       bindThemeSync();
       root.setAttribute("uc-left-chrome", "ready");
-      logAlways("ready v0.7.4 (urlbar alignment)");
+      logAlways("ready v0.7.5 (bookmarks panel)");
     };
 
     if ($("nav-bar")) boot();
