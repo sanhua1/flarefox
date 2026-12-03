@@ -17,6 +17,9 @@ import {
   normalizeAppearance,
   resolveFlarefoxPalette,
   buildThemeDefaults,
+  getColorAlphaPercent,
+  setColorRgb,
+  setColorAlphaPercent,
 } from "./modules/appearance-palette.mjs";
 
 // 预览与设置页配色与浏览器层共用同一套解析与推算规则（settings.js 是经典脚本，经 window 取用）
@@ -28,6 +31,9 @@ window.flarefoxPalette = Object.freeze({
   normalizeAppearance,
   resolveFlarefoxPalette,
   buildThemeDefaults,
+  getColorAlphaPercent,
+  setColorRgb,
+  setColorAlphaPercent,
 });
 
 const TEXT = {

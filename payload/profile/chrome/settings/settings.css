@@ -793,8 +793,43 @@ body.is-dragging {
 }
 
 .color-rows .color-controls {
-  width: min(310px, 56%);
+  width: min(440px, 64%);
   flex: 0 0 auto;
+  flex-wrap: wrap;
+}
+
+.color-alpha {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: 0 0 auto;
+}
+
+.color-alpha.is-disabled {
+  opacity: 0.48;
+}
+
+.color-alpha input[type="range"] {
+  width: 72px;
+  margin: 0;
+  accent-color: var(--flarefox-accent, AccentColor);
+  cursor: pointer;
+}
+
+.color-alpha input[type="range"]:disabled {
+  cursor: default;
+}
+
+.color-alpha-value {
+  width: 36px;
+  font-size: 12.5px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: color-mix(in srgb, currentColor 72%, transparent);
+}
+
+.color-rows .color-controls input[type="text"] {
+  min-width: 128px;
 }
 
 .sub-colors-details {

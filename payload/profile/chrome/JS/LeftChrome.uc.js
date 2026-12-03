@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name            LeftChrome
-// @description     PLAN.md v0.7.11 - layered global palette architecture (theme as default source, per-slot overrides)
-// @version         0.7.11
+// @description     PLAN.md v0.7.12 - per-slot opacity slider for all global colors
+// @version         0.7.12
 // @author          local
 // ==/UserScript==
 
@@ -143,7 +143,7 @@
   const PREF_SIDEBERY_CSS_BACKUP = "flarefox.sideberyCssBackup.v1";
   const PREF_SIDEBERY_THEME_SYNC = "flarefox.sideberyThemeSync.v1";
   const PREF_ACCENT_SHEET = "flarefox.accentSheet.v1";
-  const FLAREFOX_VERSION = "0.7.11";
+  const FLAREFOX_VERSION = "0.7.12";
   const SETTINGS_URL = "chrome://flarefox/content/settings.html";
   const LOGO_URL = "chrome://flarefox/content/icons/flarefox.svg";
   const ServicesApi = (() => {
@@ -4165,7 +4165,7 @@
       ensurePreferredSidebar();
       bindThemeSync();
       root.setAttribute("uc-left-chrome", "ready");
-      logAlways("ready v0.7.11 (layered global palette)");
+      logAlways("ready v0.7.12 (palette opacity controls)");
     };
 
     if ($("nav-bar")) boot();

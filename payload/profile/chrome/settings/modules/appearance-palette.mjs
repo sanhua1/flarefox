@@ -63,10 +63,11 @@ export function normalizeAppearance(raw, defaultTooltipDelayMs = 500) {
   return out;
 }
 
-/** 解析 #rgb / #rgba / #rrggbb / #rrggbbaa / rgb() / rgba()（逗号或空格语法）。失败返回 null。 */
+/** 解析 #rgb / #rgba / #rrggbb / #rrggbbaa / rgb() / rgba() / transparent。失败返回 null。 */
 export function parseColor(value) {
   const text = String(value ?? "").trim().toLowerCase();
   if (!text) return null;
+  if (text === "transparent") return { r: 0, g: 0, b: 0, a: 0 };
   const hex = /^#([0-9a-f]{3,8})$/.exec(text)?.[1];
   if (hex) {
     if (![3, 4, 6, 8].includes(hex.length)) return null;
@@ -91,6 +92,50 @@ export function parseColor(value) {
 export function formatColor({ r, g, b, a = 1 }) {
   const c = [r, g, b].map((v) => Math.round(v));
   return a >= 1 ? `rgb(${c[0]}, ${c[1]}, ${c[2]})` : `rgba(${c[0]}, ${c[1]}, ${c[2]}, ${Math.round(a * 1000) / 1000})`;
+}
+
+/** 读取颜色的不透明度百分比（0–100 整数）；无法解析时返回 100。 */
+export function getColorAlphaPercent(value) {
+  const parsed = parseColor(value);
+  if (!parsed) return 100;
+  return Math.max(0, Math.min(100, Math.round(parsed.a * 100)));
+}
+
+/** 将 { r, g, b } 转为 #rrggbb（小写），供原生 color picker 使用。 */
+export function formatHexRgb({ r, g, b }) {
+  return `#${[r, g, b]
+    .map((v) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, "0"))
+    .join("")}`;
+}
+
+/**
+ * 选色器修改 RGB 时保留原有透明度：
+ * - 原来不透明 → 输出 #rrggbb；
+ * - 原来带透明度 → 输出 rgba(r, g, b, a)（保留原有不透明度，避免选色时丢掉透明设置）。
+ */
+export function setColorRgb(currentValue, hexRgb) {
+  const next = parseColor(hexRgb);
+  if (!next) return String(hexRgb ?? "").trim();
+  const prev = parseColor(currentValue);
+  const alpha = prev ? Math.round(prev.a * 100) / 100 : 1;
+  return alpha >= 0.995 ? formatHexRgb(next) : formatColor({ r: next.r, g: next.g, b: next.b, a: alpha });
+}
+
+/**
+ * 透明度滑块修改不透明度（0–100%）时保留原有 RGB：
+ * - 100% 且原值为十六进制 → 输出 #rrggbb，否则输出 rgb(r, g, b)；
+ * - < 100% → 输出 rgba(r, g, b, a)（精确到两位小数）。
+ */
+export function setColorAlphaPercent(currentValue, percent) {
+  const parsed = parseColor(currentValue) || { r: 0, g: 0, b: 0, a: 1 };
+  const pct = Math.max(0, Math.min(100, Math.round(Number(percent))));
+  const a = Number.isFinite(pct) ? pct / 100 : 1;
+  if (a >= 0.995) {
+    return /^#/.test(String(currentValue ?? "").trim())
+      ? formatHexRgb(parsed)
+      : formatColor({ r: parsed.r, g: parsed.g, b: parsed.b, a: 1 });
+  }
+  return formatColor({ r: parsed.r, g: parsed.g, b: parsed.b, a });
 }
 
 /** 把半透明前景按 alpha 合成到背景上，用于准确计算叠加后的实际亮度。 */

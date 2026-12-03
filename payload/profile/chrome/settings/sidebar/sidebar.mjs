@@ -190,7 +190,7 @@ function syncThemeFromTopWindow() {
     const searchBg = cs.getPropertyValue("--uc-search-bg").trim();
     const searchFg = cs.getPropertyValue("--uc-search-fg").trim();
 
-    if (isOpaqueColor(sidebarBg)) dst.setProperty("--sb-frame-bg", sidebarBg);
+    if (sidebarBg) dst.setProperty("--sb-frame-bg", sidebarBg);
     else if (isOpaqueColor(frameBg)) dst.setProperty("--sb-frame-bg", frameBg);
     else if (isOpaqueColor(chromeBg)) dst.setProperty("--sb-frame-bg", chromeBg);
 
@@ -203,7 +203,7 @@ function syncThemeFromTopWindow() {
     if (hover) dst.setProperty("--sb-hover-bg", hover);
     else dst.removeProperty("--sb-hover-bg");
 
-    if (isOpaqueColor(searchBg)) dst.setProperty("--sb-search-bg", searchBg);
+    if (searchBg) dst.setProperty("--sb-search-bg", searchBg);
     if (searchFg) dst.setProperty("--sb-search-fg", searchFg);
   } catch (_) {}
 }

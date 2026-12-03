@@ -102,8 +102,9 @@ const TEXT = IS_ZH
       saved: "设置已应用。",
       saveFailed: "保存失败：",
       appearanceHeading: "全局配色",
-      appearanceHint: "开关关闭时默认读取当前 Firefox 主题色（主题未指定时自动推算）；打开任意开关即可独立覆盖，互不影响。",
+      appearanceHint: "开关关闭时默认读取当前 Firefox 主题色（主题未指定时自动推算）；打开任意开关即可独立覆盖颜色与不透明度，互不影响。",
       advancedColors: "更多细调颜色",
+      opacity: "不透明度",
       colorSlots: {
         bg: { label: "主背景", help: "左上角控件区、侧栏底色、内置页面画布" },
         fg: { label: "主文字", help: "标签文字、工具栏图标与页面正文" },
@@ -187,8 +188,9 @@ const TEXT = IS_ZH
       saved: "Settings applied.",
       saveFailed: "Save failed: ",
       appearanceHeading: "Global Colors",
-      appearanceHint: "Toggled off uses your active Firefox theme as the default source (with derived fallbacks); toggle on any slot to override independently.",
+      appearanceHint: "Toggled off uses your active Firefox theme as the default source (with derived fallbacks); toggle on any slot to override color and opacity independently.",
       advancedColors: "More color overrides",
+      opacity: "Opacity",
       colorSlots: {
         bg: { label: "Base background", help: "Upper-left toolbar, sidebar backdrop and built-in pages" },
         fg: { label: "Base text", help: "Tab titles, toolbar icons and page text" },
@@ -586,7 +588,7 @@ function themeDefaultFor(slot) {
   return "#1a1a1a";
 }
 
-/** 创建单个颜色设置行（左：标题与范围说明；右：选色器 + 文本 + 独立覆盖开关）。 */
+/** 创建单个颜色设置行（左：标题与范围说明；右：选色器 + 透明度滑块 + 文本 + 独立覆盖开关）。 */
 function buildColorRow(slot) {
   const meta = TEXT.colorSlots[slot] || { label: slot, help: "" };
   const row = document.createElement("div");
@@ -608,6 +610,7 @@ function buildColorRow(slot) {
   const customVal = typeof appearance?.[slot] === "string" ? appearance[slot].trim() : "";
   const enabled = Boolean(customVal);
   const shownVal = enabled ? customVal : themeDefaultFor(slot);
+  const alphaPct = window.flarefoxPalette?.getColorAlphaPercent?.(shownVal) ?? 100;
 
   const controls = document.createElement("div");
   controls.className = "color-controls";
@@ -615,6 +618,24 @@ function buildColorRow(slot) {
   picker.type = "color";
   picker.dataset.colorPicker = slot;
   picker.value = toColorInputValue(shownVal);
+
+  const alphaWrap = document.createElement("div");
+  alphaWrap.className = "color-alpha";
+  alphaWrap.title = TEXT.opacity;
+  const alphaRange = document.createElement("input");
+  alphaRange.type = "range";
+  alphaRange.min = "0";
+  alphaRange.max = "100";
+  alphaRange.step = "1";
+  alphaRange.dataset.colorAlpha = slot;
+  alphaRange.value = String(alphaPct);
+  alphaRange.setAttribute("aria-label", `${meta.label} ${TEXT.opacity}`);
+  const alphaLabel = document.createElement("span");
+  alphaLabel.className = "color-alpha-value";
+  alphaLabel.dataset.colorAlphaLabel = slot;
+  alphaLabel.textContent = `${alphaPct}%`;
+  alphaWrap.append(alphaRange, alphaLabel);
+
   const input = document.createElement("input");
   input.type = "text";
   input.spellcheck = false;
@@ -630,9 +651,11 @@ function buildColorRow(slot) {
   toggle.title = enabled ? TEXT.on : TEXT.off;
   const disabled = !appearance || !enabled;
   picker.disabled = disabled;
+  alphaRange.disabled = disabled;
   input.disabled = disabled;
+  alphaWrap.classList.toggle("is-disabled", disabled);
   toggle.disabled = !appearance;
-  controls.append(picker, input, toggle);
+  controls.append(picker, alphaWrap, input, toggle);
   row.append(textWrap, controls);
   return row;
 }
@@ -1181,24 +1204,44 @@ function handleClick(event) {
   }
 }
 
-/** 同步颜色输入框到外观草稿。 */
+/** 同步选色器 / 透明度滑块 / 颜色文本框到外观草稿（三向联动，互不丢信息）。 */
 function handleInput(event) {
   if (!appearance) return;
-  const slot = event.target.dataset?.colorText || event.target.dataset?.colorPicker;
+  const ds = event.target.dataset;
+  const slot = ds?.colorText || ds?.colorPicker || ds?.colorAlpha;
   if (!slot) return;
-  appearance = { ...appearance, [slot]: event.target.value };
-  if (event.target.value.trim()) colorDraftCache[slot] = event.target.value;
+  const P = window.flarefoxPalette;
+  const current = appearance[slot] || themeDefaultFor(slot);
+  let nextValue = event.target.value;
+
+  if (ds.colorPicker) {
+    nextValue = P?.setColorRgb ? P.setColorRgb(current, event.target.value) : event.target.value;
+    const textInput = document.querySelector(`[data-color-text="${slot}"]`);
+    if (textInput) textInput.value = nextValue;
+  } else if (ds.colorAlpha) {
+    const pct = Math.max(0, Math.min(100, Math.round(Number(event.target.value) || 0)));
+    nextValue = P?.setColorAlphaPercent ? P.setColorAlphaPercent(current, pct) : current;
+    const textInput = document.querySelector(`[data-color-text="${slot}"]`);
+    if (textInput) textInput.value = nextValue;
+    const alphaLabel = document.querySelector(`[data-color-alpha-label="${slot}"]`);
+    if (alphaLabel) alphaLabel.textContent = `${pct}%`;
+  } else {
+    // 手动输入颜色时同步左侧色块与透明度滑块
+    if (CSS.supports("color", nextValue)) {
+      const picker = document.querySelector(`[data-color-picker="${slot}"]`);
+      if (picker) picker.value = toColorInputValue(nextValue);
+      const pct = P?.getColorAlphaPercent ? P.getColorAlphaPercent(nextValue) : 100;
+      const alphaRange = document.querySelector(`[data-color-alpha="${slot}"]`);
+      const alphaLabel = document.querySelector(`[data-color-alpha-label="${slot}"]`);
+      if (alphaRange) alphaRange.value = String(pct);
+      if (alphaLabel) alphaLabel.textContent = `${pct}%`;
+    }
+  }
+
+  appearance = { ...appearance, [slot]: nextValue };
+  if (nextValue.trim()) colorDraftCache[slot] = nextValue;
   markDirty();
   pushPreview();
-
-  if (event.target.dataset.colorPicker) {
-    const textInput = document.querySelector(`[data-color-text="${slot}"]`);
-    if (textInput) textInput.value = event.target.value;
-  } else {
-    // 手动输入颜色时同步左侧色块
-    const picker = document.querySelector(`[data-color-picker="${slot}"]`);
-    if (picker && CSS.supports("color", event.target.value)) picker.value = toColorInputValue(event.target.value);
-  }
 }
 
 /** 把草稿交给浏览器外壳保存。 */
