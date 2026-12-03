@@ -409,3 +409,88 @@ export function computeTreeGuides(depths) {
   }
   return out;
 }
+
+/**
+ * 多选：选中集合里祖先也被选中的标签随祖先移动；返回组根与实际移动的全部标签（树序）。
+ */
+export function computeMultiSelection(normalNodes, ids) {
+  const byId = new Map((normalNodes || []).map((n) => [n.id, n]));
+  const selected = new Set((ids || []).filter((id) => byId.has(id)));
+  const hasSelectedAncestor = (id) => {
+    const seen = new Set();
+    let p = byId.get(id)?.parentId;
+    while (p && byId.has(p) && !seen.has(p)) {
+      if (selected.has(p)) return true;
+      seen.add(p);
+      p = byId.get(p).parentId;
+    }
+    return false;
+  };
+  const rootIds = normalNodes.filter((n) => selected.has(n.id) && !hasSelectedAncestor(n.id)).map((n) => n.id);
+  const moving = new Set();
+  for (const r of rootIds) for (const id of getSubtreeIds(normalNodes, r)) moving.add(id);
+  return { rootIds, movingIds: normalNodes.filter((n) => moving.has(n.id)).map((n) => n.id) };
+}
+
+/**
+ * 多选拖放：把多个标签（各自连同整棵子树）作为一组移动到目标的上 / 中 / 下。
+ * - 选中集合里祖先也被选中的标签不单独计算（随祖先移动）；
+ * - 各组按原有树序首尾相接插入，组根的父级统一改为 newParentId，组内父子关系不变。
+ * @returns {{ rootIds: string[], movingIds: string[], newParentId: string, expandTarget: boolean, orderedIds: string[] } | null}
+ */
+export function computeMultiDropPlan(normalNodes, draggedIds, targetId, zone) {
+  if (!Array.isArray(normalNodes) || !Array.isArray(draggedIds) || !targetId) return null;
+  if (zone !== "before" && zone !== "inside" && zone !== "after") return null;
+  const byId = new Map(normalNodes.map((n) => [n.id, n]));
+  const sel = computeMultiSelection(normalNodes, draggedIds);
+  if (!sel.rootIds.length) return null;
+  const { rootIds } = sel;
+  const moving = new Set(sel.movingIds);
+
+  if (moving.has(targetId)) return null;
+
+  const target = byId.get(targetId);
+  if (!target) return null;
+  const remaining = normalNodes.filter((n) => !moving.has(n.id));
+  const tIdx = remaining.findIndex((n) => n.id === targetId);
+  if (tIdx === -1) return null;
+  let tEnd = tIdx + 1;
+  const sub = new Set([targetId]);
+  while (tEnd < remaining.length && remaining[tEnd].parentId && sub.has(remaining[tEnd].parentId)) {
+    sub.add(remaining[tEnd].id);
+    tEnd += 1;
+  }
+
+  let newParentId;
+  let insertAt;
+  let expandTarget = false;
+  if (zone === "before") {
+    newParentId = target.parentId || "";
+    insertAt = tIdx;
+  } else if (zone === "inside") {
+    newParentId = target.id;
+    insertAt = tEnd;
+    expandTarget = Boolean(target.folded);
+  } else if (tEnd > tIdx + 1 && !target.folded) {
+    newParentId = target.id;
+    insertAt = tIdx + 1;
+  } else {
+    newParentId = target.parentId || "";
+    insertAt = tEnd;
+  }
+
+  const movingIds = sel.movingIds;
+  const orderedIds = remaining.map((n) => n.id);
+  orderedIds.splice(insertAt, 0, ...movingIds);
+  return { rootIds, movingIds, newParentId, expandTarget, orderedIds };
+}
+
+/** 侧栏可见列表中 anchorId 到 targetId（含两端）之间的标签 ID，用于 Shift 连选。 */
+export function computeSelectionRange(visibleIds, anchorId, targetId) {
+  const a = visibleIds.indexOf(anchorId);
+  const b = visibleIds.indexOf(targetId);
+  if (b === -1) return [];
+  if (a === -1) return [targetId];
+  const [lo, hi] = a <= b ? [a, b] : [b, a];
+  return visibleIds.slice(lo, hi + 1);
+}

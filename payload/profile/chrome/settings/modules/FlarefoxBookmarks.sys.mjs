@@ -180,7 +180,8 @@ export function getPanel(win) {
 
 /** Switch the panel; `reveal` = bookmark guid to select and scroll to (Show in folder). */
 export function setPanel(win, panel, { reveal = "" } = {}) {
-  if (!PANELS.includes(panel)) return;
+  // "tabs" | "bookmarks" | key of an embedded sidebar from the top bar (see FlarefoxPanels.sys.mjs)
+  if (typeof panel !== "string" || !panel) return;
   const st = stateFor(win);
   st.panel = panel;
   if (reveal) st.pendingReveal = reveal;

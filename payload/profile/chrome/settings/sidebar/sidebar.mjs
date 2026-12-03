@@ -1,5 +1,17 @@
 // 书签面板 UI 需要本文档的 document，必须作为普通 ES 模块导入（不能用 ChromeUtils.importESModule）
 import { createBookmarksPanel } from "chrome://flarefox/content/sidebar/bookmarks-panel.mjs";
+// 行结构 / 布局变量与设置页实时预览共用（preview.mjs），保证两边一模一样
+import {
+  FALLBACK_FAVICON,
+  resolveFavicon,
+  createTabRowElement as buildTabRow,
+  updateTabRow as writeTabRow,
+  createPinnedItem,
+  updatePinnedItem,
+  applyTabsSettingsToRoot,
+} from "chrome://flarefox/content/sidebar/tab-row.mjs";
+// 顶栏面板按钮与设置页预览共用
+import { renderPanelPills, markSelectedPill } from "chrome://flarefox/content/sidebar/panel-bar.mjs";
 
 /* Flarefox: native privileged tree-tabs sidebar UI.
  *
@@ -12,9 +24,13 @@ import { createBookmarksPanel } from "chrome://flarefox/content/sidebar/bookmark
 const FlarefoxTabs = ChromeUtils.importESModule("chrome://flarefox/content/modules/FlarefoxTabs.sys.mjs");
 const FlarefoxDiscard = ChromeUtils.importESModule("chrome://flarefox/content/modules/FlarefoxDiscard.sys.mjs");
 const FlarefoxHistory = ChromeUtils.importESModule("chrome://flarefox/content/modules/FlarefoxHistory.sys.mjs");
-const { computeTreeGuides } = ChromeUtils.importESModule("chrome://flarefox/content/sidebar/tree-logic.mjs");
+const { computeTreeGuides, computeSelectionRange } = ChromeUtils.importESModule(
+  "chrome://flarefox/content/sidebar/tree-logic.mjs"
+);
 const FlarefoxSync = ChromeUtils.importESModule("chrome://flarefox/content/modules/FlarefoxSync.sys.mjs");
 const FlarefoxBookmarks = ChromeUtils.importESModule("chrome://flarefox/content/modules/FlarefoxBookmarks.sys.mjs");
+const FlarefoxTabPreview = ChromeUtils.importESModule("chrome://flarefox/content/modules/FlarefoxTabPreview.sys.mjs");
+const FlarefoxPanels = ChromeUtils.importESModule("chrome://flarefox/content/modules/FlarefoxPanels.sys.mjs");
 
 const topWin = window.browsingContext?.topChromeWindow || window.top;
 const ctrl = FlarefoxTabs.getController(topWin);
@@ -94,21 +110,13 @@ const STR = IS_ZH
         `${total} tabs total · ${loaded} loaded · ${discarded} unloaded`,
     };
 
-const FALLBACK_FAVICON =
-  "data:image/svg+xml," +
-  encodeURIComponent(
-    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16">' +
-      '<circle cx="8" cy="8" r="5.5" fill="none" stroke="#888" stroke-width="1.3"/>' +
-      '<ellipse cx="8" cy="8" rx="2.5" ry="5.5" fill="none" stroke="#888" stroke-width="1.1"/>' +
-      '<path d="M2.6 8h10.8" stroke="#888" stroke-width="1.1"/>' +
-      "</svg>"
-  );
-
 const elApp = document.getElementById("app");
 const elTopBar = document.getElementById("top-bar");
 const elPanelPill = document.getElementById("panel-pill");
 const elCountBadge = document.getElementById("tab-count-badge");
 const elPillBookmarks = document.getElementById("panel-pill-bookmarks");
+const elPanelSwitch = document.getElementById("panel-switch");
+const elEmbedViewport = document.getElementById("embed-viewport");
 const elBmViewport = document.getElementById("bookmarks-viewport");
 const elBmList = document.getElementById("bookmarks-view");
 const elBmEmpty = document.getElementById("bookmarks-empty");
@@ -234,198 +242,35 @@ let snapshot = { pinned: [], normal: [], visible: [], byId: new Map() };
 let settings = FlarefoxTabs.readTabsSettings();
 let searchQuery = "";
 let bmQuery = "";
-let panel = "tabs"; // "tabs" | "bookmarks"（每个窗口一份，见 FlarefoxBookmarks.setPanel）
+let panel = "tabs"; // "tabs" | "bookmarks" | 嵌入侧栏的键（每个窗口一份，见 FlarefoxBookmarks.setPanel）
 let lastActiveId = "";
 
 const rowById = new Map(); // tabId -> HTMLElement
 const pinnedItemById = new Map(); // tabId -> HTMLElement
 
 function createTabRowElement() {
-  const row = document.createElement("div");
-  row.className = "tab-row";
-  row.setAttribute("role", "treeitem");
-  row.dataset.dropBadge = STR.dropChildBadge;
-
-  const twisty = document.createElement("button");
-  twisty.type = "button";
-  twisty.className = "twisty-btn";
-  twisty.title = STR.fold;
-  twisty.dataset.action = "fold";
-  twisty.innerHTML =
-    '<svg class="twisty-icon" viewBox="0 0 10 10" aria-hidden="true">' +
-    '<path d="M2 3.2L5 6.8L8 3.2" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" fill="none"/>' +
-    "</svg>";
-
-  const favWrap = document.createElement("span");
-  favWrap.className = "fav-wrap";
-  const favImg = document.createElement("img");
-  favImg.className = "fav-img";
-  favImg.alt = "";
-  favImg.draggable = false;
-  favImg.decoding = "async";
-  favImg.addEventListener("error", () => {
-    if (favImg.src !== FALLBACK_FAVICON) favImg.src = FALLBACK_FAVICON;
-  });
-  const spinner = document.createElement("span");
-  spinner.className = "fav-spinner";
-  favWrap.append(favImg, spinner);
-
-  const title = document.createElement("span");
-  title.className = "tab-title";
-
-  const badge = document.createElement("span");
-  badge.className = "branch-badge";
-
-  const audioBtn = document.createElement("button");
-  audioBtn.type = "button";
-  audioBtn.className = "audio-btn";
-  audioBtn.title = STR.mute;
-  audioBtn.dataset.action = "mute";
-  audioBtn.innerHTML =
-    '<svg class="icon-sm" viewBox="0 0 16 16" aria-hidden="true">' +
-    '<path d="M3 6.2h2.4L8.6 3.5v9L5.4 9.8H3z" fill="currentColor"/>' +
-    '<path class="audio-wave" d="M10.8 5.6a3.4 3.4 0 0 1 0 4.8M12.5 3.9a5.8 5.8 0 0 1 0 8.2" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" fill="none"/>' +
-    '<path class="audio-mute" d="M10.8 6l3.4 4M14.2 6l-3.4 4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" fill="none"/>' +
-    "</svg>";
-
-  const closeBtn = document.createElement("button");
-  closeBtn.type = "button";
-  closeBtn.className = "close-btn";
-  closeBtn.title = STR.close;
-  closeBtn.dataset.action = "close";
-  closeBtn.innerHTML =
-    '<svg class="icon-sm" viewBox="0 0 16 16" aria-hidden="true">' +
-    '<path d="M4.2 4.2l7.6 7.6M11.8 4.2l-7.6 7.6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" fill="none"/>' +
-    "</svg>";
-
-  // 树形连接线容器（每条线是独立的 1px 边框元素：对齐整数设备像素，粗细一致）
-  const guides = document.createElement("span");
-  guides.className = "tree-guides";
-  guides.setAttribute("aria-hidden", "true");
-
-  row.append(guides, twisty, favWrap, title, badge, audioBtn, closeBtn);
-  row._refs = { favImg, title, badge, audioBtn, guides };
-  row._guides = "";
-  return row;
-}
-
-function resolveFavicon(node) {
-  if (node.icon) return node.icon;
-  if (node.url && /^https?:/.test(node.url)) {
-    return `page-icon:${node.url}`;
-  }
-  return FALLBACK_FAVICON;
-}
-
-/** 按连接线描述串重建该行的线条元素（描述串不变时零 DOM 操作）。 */
-function renderGuides(row, spec) {
-  if (row._guides === spec) return;
-  row._guides = spec;
-  const box = row._refs.guides;
-  const frag = document.createDocumentFragment();
-  for (let k = 0; k < spec.length; k++) {
-    const c = spec[k];
-    if (c === " ") continue;
-    const add = (cls) => {
-      const el = document.createElement("span");
-      el.className = `tg ${cls}`;
-      el.style.setProperty("--k", String(k));
-      frag.append(el);
-    };
-    if (c === "|") add("tg-v");
-    else if (c === "T") {
-      add("tg-v");
-      add("tg-h");
-    } else if (c === "L") add("tg-l");
-  }
-  box.replaceChildren(frag);
+  return buildTabRow(document, STR);
 }
 
 function updateTabRow(row, node, isSearching, guide = "") {
-  const { favImg, title, badge, audioBtn } = row._refs;
-  renderGuides(row, guide);
-  const depth = isSearching ? 0 : node.renderDepth;
-
-  row.dataset.tabId = node.id;
-  if (row._depth !== depth) {
-    row._depth = depth;
-    row.style.setProperty("--depth", String(depth));
-  }
-  row.setAttribute("aria-level", String(node.depth + 1));
-  row.setAttribute("aria-selected", node.active ? "true" : "false");
-
-  const nextClass =
-    "tab-row" +
-    (node.active ? " is-active" : "") +
-    (node.busy ? " is-busy" : "") +
-    (node.discarded ? " is-discarded" : "") +
-    (!isSearching && node.folded ? " is-folded" : "") +
-    (!isSearching && node.hasChildren ? " has-children" : "") +
-    (depth > 0 ? " has-depth" : "") +
-    (node.soundPlaying ? " is-audible" : "") +
-    (node.muted ? " is-muted" : "") +
-    (dragSourceIds.has(node.id) ? " is-drag-source" : "") +
-    (dragCls.has(node.id) ? ` ${dragCls.get(node.id)}` : "");
-
-  if (row.className !== nextClass) row.className = nextClass;
-
-  const favSrc = resolveFavicon(node);
-  if (favImg.dataset.src !== favSrc) {
-    favImg.dataset.src = favSrc;
-    favImg.src = favSrc;
-  }
-
   const markPrefix =
     node.discarded && discardSettings.showMark && discardSettings.mark
       ? `${discardSettings.mark} `
       : "";
-  const displayTitle = markPrefix + (node.title || node.url || STR.newTab);
-  if (title.textContent !== displayTitle) {
-    title.textContent = displayTitle;
-  }
-
-  const tooltip = node.url && node.url !== node.title ? `${node.title}\n${node.url}` : node.title;
-  if (row.title !== tooltip) row.title = tooltip;
-
-  if (!isSearching && node.folded && node.branchCount > 0) {
-    const countText = String(node.branchCount);
-    if (badge.textContent !== countText) badge.textContent = countText;
-  }
-
-  const wave = audioBtn.querySelector(".audio-wave");
-  const mute = audioBtn.querySelector(".audio-mute");
-  if (wave && mute) {
-    wave.style.display = node.muted ? "none" : "";
-    mute.style.display = node.muted ? "" : "none";
-  }
+  const extra =
+    (dragSourceIds.has(node.id) ? "is-drag-source" : "") +
+    (dragCls.has(node.id) ? ` ${dragCls.get(node.id)}` : "");
+  writeTabRow(row, node, {
+    isSearching,
+    guide,
+    extraClass: extra.trim(),
+    markPrefix,
+    newTabLabel: STR.newTab,
+  });
 }
 
 function applySettingsToRoot() {
-  elApp.dataset.density = settings.density || "compact";
-  elApp.dataset.fontSize = settings.fontSize || "m";
-  elApp.dataset.closeBtn = settings.showCloseBtn || "hover";
-  elApp.dataset.treeLines = settings.showTreeLines ? "true" : "false";
-  const st = elApp.style;
-  const px = (v, d) => `${Number.isFinite(v) ? v : d}px`;
-  st.setProperty("--sb-indent", px(settings.indentPx, 14));
-  st.setProperty("--sb-font-size", px(settings.fontSizePx, 13));
-  st.setProperty("--sb-row-height", px(settings.rowHeight, 28));
-  st.setProperty("--sb-row-gap", px(settings.rowGap, 1));
-  st.setProperty("--sb-radius", px(settings.rowRadius, 5));
-  st.setProperty("--sb-row-pad-x", px(settings.rowPadX, 6));
-  st.setProperty("--sb-icon-size", px(settings.iconSize, 16));
-  st.setProperty("--sb-icon-gap", px(settings.iconGap, 6));
-  st.setProperty("--sb-list-pad-x", px(settings.listPadX, 4));
-  st.setProperty("--sb-pinned-size", px(settings.pinnedSize, 30));
-  st.setProperty("--sb-title-weight", settings.titleWeight || "400");
-  st.setProperty(
-    "--sb-tree-line",
-    `color-mix(in srgb, ${settings.treeLineColor || "var(--sb-fg)"} ${settings.treeLineOpacity ?? 28}%, transparent)`
-  );
-  elApp.dataset.activeBold = settings.activeBold ? "true" : "false";
-  elApp.dataset.titleFade = settings.titleFade === false ? "false" : "true";
-  elApp.dataset.treeElbow = settings.treeLineElbow === false ? "false" : "true";
-  elApp.dataset.newTabPos = settings.newTabBtnPos === "bottom" ? "bottom" : "inline";
+  applyTabsSettingsToRoot(elApp, settings);
   elBottomNew.hidden = elApp.dataset.newTabPos !== "bottom";
 }
 
@@ -456,39 +301,14 @@ function renderPinnedBar() {
     const node = filtered[i];
     let item = elPinned.children[i];
     if (!item) {
-      item = document.createElement("div");
-      item.className = "pinned-item";
-      const img = document.createElement("img");
-      img.className = "fav-img";
-      img.alt = "";
-      img.draggable = false;
-      img.addEventListener("error", () => {
-        if (img.src !== FALLBACK_FAVICON) img.src = FALLBACK_FAVICON;
-      });
-      const dot = document.createElement("span");
-      dot.className = "pinned-audio-dot";
-      item.append(img, dot);
+      item = createPinnedItem(document);
       elPinned.append(item);
     }
-    item.dataset.tabId = node.id;
     pinnedItemById.set(node.id, item);
-    item.title = node.url && node.url !== node.title ? `${node.title}\n${node.url}` : node.title;
-    item.className =
-      "pinned-item" +
-      (node.active ? " is-active" : "") +
-      (node.discarded ? " is-discarded" : "") +
-      (node.muted ? " is-muted" : "") +
-      (dragSourceIds.has(node.id) ? " is-drag-source" : "") +
+    const extra =
+      (dragSourceIds.has(node.id) ? "is-drag-source" : "") +
       (dragCls.has(node.id) ? ` ${dragCls.get(node.id)}` : "");
-
-    const img = item.firstElementChild;
-    const favSrc = resolveFavicon(node);
-    if (img.dataset.src !== favSrc) {
-      img.dataset.src = favSrc;
-      img.src = favSrc;
-    }
-    const dot = item.lastElementChild;
-    dot.hidden = !(node.soundPlaying || node.muted);
+    updatePinnedItem(item, node, extra.trim());
   }
   if (activeDrag) {
     geomDirty = true;
@@ -637,6 +457,27 @@ elSearchClear.addEventListener("click", () => {
 // 全局事件委托
 // ---------------------------------------------------------------------------
 
+/**
+ * 点击选择（与原生标签栏一致）：
+ * - Ctrl/Cmd+点击：加入 / 移出多选；Shift+点击：选中侧栏可见区间（同时按 Ctrl/Cmd 则追加）；
+ * - 普通点击：清除多选并切换到该标签。
+ * 多选用 Firefox 原生多选，原生标签右键菜单（关闭、休眠、加书签、移动到新窗口……）自动作用于全部选中标签。
+ */
+function selectByClick(e, tabId, isPinned) {
+  const accel = e.getModifierState("Accel");
+  if (e.shiftKey && !isPinned) {
+    const visible = getDisplayedNormalTabs().list.map((n) => n.id);
+    ctrl.selectRange(computeSelectionRange(visible, ctrl.getSelectionAnchorId(), tabId), accel);
+    return;
+  }
+  if (accel || e.shiftKey) {
+    ctrl.toggleMultiSelect(tabId);
+    return;
+  }
+  ctrl.clearMultiSelect();
+  ctrl.activateTab(tabId);
+}
+
 function findTabIdFromEvent(e) {
   const row = e.target?.closest?.("[data-tab-id]");
   return row ? row.dataset.tabId : "";
@@ -656,7 +497,7 @@ elViewport.addEventListener("click", (e) => {
     else if (act === "mute") ctrl.toggleMute(tabId);
     return;
   }
-  ctrl.activateTab(tabId);
+  selectByClick(e, tabId, false);
 });
 
 elViewport.addEventListener("auxclick", (e) => {
@@ -695,7 +536,7 @@ elViewport.addEventListener("contextmenu", (e) => {
 elPinned.addEventListener("click", (e) => {
   if (!ctrl || e.button !== 0) return;
   const tabId = findTabIdFromEvent(e);
-  if (tabId) ctrl.activateTab(tabId);
+  if (tabId) selectByClick(e, tabId, true);
 });
 
 elPinned.addEventListener("auxclick", (e) => {
@@ -876,7 +717,9 @@ function canDropCached(targetId, zone) {
   const key = `${targetId}|${zone}`;
   let ok = canDropCache.get(key);
   if (ok === undefined) {
-    ok = Boolean(ctrl.canDropNormal(activeDrag.tabId, targetId, zone));
+    ok = activeDrag.multiIds
+      ? ctrl.canDropMulti(activeDrag.multiIds, targetId, zone)
+      : Boolean(ctrl.canDropNormal(activeDrag.tabId, targetId, zone));
     canDropCache.set(key, ok);
   }
   return ok;
@@ -982,7 +825,7 @@ function clearPanelHover() {
 /** 返回 true = 指针在某个面板按钮上（本帧不再做其他判定）。 */
 function evaluatePanelHover(x, y) {
   for (const pill of [elPanelPill, elPillBookmarks]) {
-    if (!inRect(pill.getBoundingClientRect(), x, y)) continue;
+    if (!pill.isConnected || !inRect(pill.getBoundingClientRect(), x, y)) continue;
     const target = pill.dataset.panel;
     if (target === panel) return true;
     if (panelHoverTarget !== target) {
@@ -1153,7 +996,13 @@ function startActiveDrag(e) {
     return;
   }
 
-  const subtreeIds = isPinned ? [tabId] : ctrl.getSubtreeIds(tabId);
+  // 拖动的是多选中的普通标签：整组（各自连同子树）一起移动
+  let multiIds = null;
+  if (!isPinned && node.multiselected) {
+    const ids = ctrl.getMultiSelectedIds().filter((id) => snapshot.byId?.has?.(id));
+    if (ids.length > 1) multiIds = ids;
+  }
+  const subtreeIds = multiIds ? ctrl.getMultiMovingIds(multiIds) : isPinned ? [tabId] : ctrl.getSubtreeIds(tabId);
   const srcRect = sourceEl.getBoundingClientRect();
   const ghostW = Math.max(120, Math.min(window.innerWidth - 16, Math.round(elViewport.clientWidth - 10)));
 
@@ -1170,6 +1019,7 @@ function startActiveDrag(e) {
   activeDrag = {
     tabId,
     isPinned,
+    multiIds,
     subtreeIds,
     pointerId,
     offsetX: Math.min(ghostW - 24, Math.max(16, e.clientX - srcRect.left)),
@@ -1292,6 +1142,11 @@ function finishDrag(commit) {
       if (drop.kind === "bookmark" && drop.ins) {
         bookmarkTabs(drag.subtreeIds, drop.ins);
         moved = false;
+      } else if (drag.multiIds) {
+        if (drop.kind === "normal" && drop.tabId) moved = ctrl.dropMultiNormal(drag.multiIds, drop.tabId, drop.zone);
+        else if (drop.kind === "pinned") moved = ctrl.dropMultiToPinned(drag.multiIds, drop.tabId, drop.insertBefore);
+        else if (drop.kind === "pin-zone") moved = ctrl.dropMultiToPinned(drag.multiIds, "", false);
+        else if (drop.kind === "end") moved = ctrl.dropMultiToEnd(drag.multiIds);
       } else if (drop.kind === "normal" && drop.tabId) {
         moved = ctrl.dropNormalTab(drag.tabId, drop.tabId, drop.zone);
       } else if (drop.kind === "pinned") {
@@ -1420,9 +1275,13 @@ elPinned.addEventListener(
 );
 
 window.addEventListener("keydown", (e) => {
-  if (e.key === "Escape" && (activeDrag || pendingDrag)) {
+  if (e.key !== "Escape") return;
+  if (activeDrag || pendingDrag) {
     e.preventDefault();
     finishDrag(false);
+  } else if (document.activeElement !== elSearchInput && ctrl?.getMultiSelectedIds().length) {
+    e.preventDefault();
+    ctrl.clearMultiSelect();
   }
 });
 
@@ -1575,18 +1434,101 @@ const bmPanel = createBookmarksPanel({
   },
 });
 
+// ---------------------------------------------------------------------------
+// 顶栏面板按钮：标签页、书签 + 用户在设置里加的其他侧栏（topPanels，见 panel-logic.mjs）。
+// 其他侧栏嵌在本侧栏里（iframe 加载它自己的页面），顶栏始终可见；iframe 首次打开时创建并保留。
+// ---------------------------------------------------------------------------
+
+let panelDefs = new Map(); // key -> { key, label, icon, url, extensionId }
+let visiblePanels = ["tabs"];
+let panelRetry = 0;
+let panelRetryTimer = 0;
+const embedFrames = new Map(); // key -> iframe
+
+function isEmbedKey(key) {
+  return key !== "tabs" && key !== "bookmarks";
+}
+
+function renderTopPanels() {
+  const all = FlarefoxPanels.listPanels(topWin, IS_ZH);
+  panelDefs = new Map(all.map((p) => [p.key, p]));
+  const configured = FlarefoxPanels.parseTopPanels(settings.topPanels);
+  visiblePanels = FlarefoxPanels.visibleTopPanels(settings.topPanels, panelDefs.keys());
+  renderPanelPills(elPanelSwitch, visiblePanels, panelDefs);
+  markSelectedPill(elPanelSwitch, panel);
+  // 已不在顶栏的嵌入面板：释放 iframe
+  for (const [key, frame] of embedFrames) {
+    if (!visiblePanels.includes(key)) {
+      frame.remove();
+      embedFrames.delete(key);
+    }
+  }
+  if (isEmbedKey(panel) && !visiblePanels.includes(panel)) FlarefoxBookmarks.setPanel(topWin, "tabs");
+  // 扩展侧栏在启动后才注册：配置里有但还没出现的面板，稍后再试（最多约 20 秒）
+  clearTimeout(panelRetryTimer);
+  if (configured.length > visiblePanels.length && panelRetry < 20) {
+    panelRetry += 1;
+    panelRetryTimer = setTimeout(renderTopPanels, 1000);
+  }
+}
+
+function ensureEmbedFrame(key) {
+  let frame = embedFrames.get(key);
+  if (frame) return frame;
+  const def = panelDefs.get(key);
+  if (!def?.url) return null;
+  frame = document.createElement("iframe");
+  frame.className = "embed-frame";
+  frame.dataset.panel = key;
+  if (def.extensionId) {
+    // 与 Firefox 一样：先加载 webext-panels.xhtml，再让它在远程 browser 里打开扩展的侧栏页
+    // （XUL 文档在 iframe 里不一定向 iframe 元素派发 load，所以轮询到页面就绪、loadPanel 出现为止，最多 10 秒）
+    let tries = 0;
+    const poll = () => {
+      if (!frame.isConnected) return;
+      const w = frame.contentWindow;
+      const ready = w?.document?.readyState === "complete" && typeof w.loadPanel === "function";
+      if (!ready) {
+        if (++tries < 100) setTimeout(poll, 100);
+        return;
+      }
+      try {
+        const info = FlarefoxPanels.extensionPanel(def.extensionId);
+        if (info) w.loadPanel(def.extensionId, info.url, info.browserStyle);
+      } catch (e) {
+        console.error("[FlarefoxTabsSidebar] load extension panel failed", def.extensionId, e);
+      }
+    };
+    setTimeout(poll, 50);
+  }
+  frame.src = def.url;
+  elEmbedViewport.append(frame);
+  embedFrames.set(key, frame);
+  return frame;
+}
+
 function applyPanel(next) {
-  const changed = next !== panel;
-  panel = next === "bookmarks" ? "bookmarks" : "tabs";
-  elApp.dataset.panel = panel;
-  elPanelPill.classList.toggle("is-selected", panel === "tabs");
-  elPillBookmarks.classList.toggle("is-selected", panel === "bookmarks");
-  elPanelPill.setAttribute("aria-selected", panel === "tabs" ? "true" : "false");
-  elPillBookmarks.setAttribute("aria-selected", panel === "bookmarks" ? "true" : "false");
+  let target = next || "tabs";
+  if (isEmbedKey(target) && !(visiblePanels.includes(target) && ensureEmbedFrame(target))) target = "tabs";
+  const changed = target !== panel;
+  // 预览模块在后面初始化；用事件通知，避免初始化前调用（暂时性死区）
+  if (changed) window.dispatchEvent(new CustomEvent("flarefox-panel-changed"));
+  panel = target;
+  const embed = isEmbedKey(panel);
+  elApp.dataset.panel = embed ? "embed" : panel;
+  elApp.dataset.embed = embed ? "true" : "false";
+  for (const [key, frame] of embedFrames) frame.classList.toggle("is-active", key === panel);
+  markSelectedPill(elPanelSwitch, panel);
   elBtnFoldAll.title = panel === "bookmarks" ? STR.foldAllBm : STR.foldAll;
   elSearchInput.placeholder = panel === "bookmarks" ? STR.bmSearchPh : STR.searchPh;
   bmPanel.setActive(panel === "bookmarks");
   if (!changed) return;
+  if (embed) {
+    try {
+      embedFrames.get(panel)?.focus();
+    } catch (_) {}
+    return;
+  }
   // 每个面板各自保留搜索词
   const q = panel === "bookmarks" ? bmQuery : searchQuery;
   elSearchBox.dataset.empty = q ? "false" : "true";
@@ -1595,9 +1537,12 @@ function applyPanel(next) {
   if (panel === "tabs") requestAnimationFrame(() => scrollToActive(true));
 }
 
-for (const pill of [elPanelPill, elPillBookmarks]) {
-  pill.addEventListener("click", () => FlarefoxBookmarks.setPanel(topWin, pill.dataset.panel));
-}
+elPanelSwitch.addEventListener("click", (e) => {
+  const pill = e.target?.closest?.(".panel-pill[data-panel]");
+  if (pill) FlarefoxBookmarks.setPanel(topWin, pill.dataset.panel);
+});
+
+renderTopPanels();
 
 const unsubscribePanel = FlarefoxBookmarks.onPanelChange(topWin, (next, detail) => {
   applyPanel(next);
@@ -1613,11 +1558,71 @@ applyPanel(FlarefoxBookmarks.getPanel(topWin));
   if (reveal) bmPanel.reveal(reveal);
 }
 
+// ---------------------------------------------------------------------------
+// 悬停预览：停在标签上 hoverPreviewDelay 毫秒后，在侧栏右侧弹出网页缩略图（当前标签不弹）。
+// 预览已显示时移到其他标签立即切换；离开侧栏、按下鼠标、滚动、拖拽、切换面板时关闭。
+// ---------------------------------------------------------------------------
+
+const preview = FlarefoxTabPreview.getPreview(topWin);
+let previewTimer = 0;
+let previewTabId = "";
+let previewWarmUntil = 0;
+
+function hidePreview() {
+  clearTimeout(previewTimer);
+  previewTimer = 0;
+  if (previewTabId && preview.isOpen) previewWarmUntil = performance.now() + 400;
+  previewTabId = "";
+  preview.hide();
+}
+
+function showPreviewFor(el) {
+  const id = el?.dataset?.tabId;
+  const tab = id && ctrl?.getTabById(id);
+  if (!tab || tab.selected) {
+    hidePreview();
+    return;
+  }
+  const r = el.getBoundingClientRect();
+  const vp = (el.closest("#pinned-bar") ? elPinned : elViewport).getBoundingClientRect();
+  previewTabId = id;
+  preview.show(tab, window.mozInnerScreenX + vp.right + 6, window.mozInnerScreenY + r.top - 4);
+}
+
+function onPreviewOver(e) {
+  if (!settings.hoverPreview || activeDrag || pendingDrag || panel !== "tabs") return;
+  const el = e.target?.closest?.(".tab-row[data-tab-id], .pinned-item[data-tab-id]");
+  if (!el) return;
+  const id = el.dataset.tabId;
+  if (id === previewTabId && preview.isOpen) return;
+  clearTimeout(previewTimer);
+  const warm = preview.isOpen || performance.now() < previewWarmUntil;
+  previewTimer = setTimeout(() => {
+    previewTimer = 0;
+    if (!activeDrag && el.matches(":hover")) showPreviewFor(el);
+  }, warm ? 30 : settings.hoverPreviewDelay || 500);
+}
+
+for (const el of [elViewport, elPinned]) {
+  el.addEventListener("mouseover", onPreviewOver);
+  el.addEventListener("mouseleave", hidePreview);
+  el.addEventListener("pointerdown", hidePreview, true);
+  el.addEventListener("scroll", hidePreview, { passive: true });
+}
+window.addEventListener("blur", hidePreview);
+window.addEventListener("flarefox-panel-changed", hidePreview);
+document.addEventListener("mouseleave", hidePreview);
+
 // 订阅树形状态变更
 const unsubscribe = ctrl
   ? ctrl.subscribe((nextSnapshot, nextSettings) => {
       snapshot = nextSnapshot;
+      const panelsChanged = nextSettings?.topPanels !== settings?.topPanels;
       settings = nextSettings;
+      if (panelsChanged) {
+        panelRetry = 0;
+        renderTopPanels();
+      }
       renderAll();
       if (panel === "bookmarks") bmPanel.refreshOpenState();
     })
@@ -1629,7 +1634,9 @@ window.addEventListener(
     unsubscribe();
     unsubscribeSync();
     unsubscribePanel();
+    clearTimeout(panelRetryTimer);
     bmPanel.destroy();
+    hidePreview();
     themeObserver?.disconnect();
     try {
       Services.prefs.removeObserver(FlarefoxDiscard.DISCARD_PREF, discardPrefObserver);

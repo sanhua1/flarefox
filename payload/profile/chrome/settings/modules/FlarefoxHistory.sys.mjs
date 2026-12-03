@@ -9,6 +9,8 @@
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
   PlacesUtils: "resource://gre/modules/PlacesUtils.sys.mjs",
+  PlacesUIUtils: "moz-src:///browser/components/places/PlacesUIUtils.sys.mjs",
+  SessionStore: "moz-src:///browser/components/sessionstore/SessionStore.sys.mjs",
 });
 
 export const HISTORY_PREF = "flarefox.history.v1";
@@ -203,4 +205,93 @@ export function openHistoryPage(win, hash = "") {
     ignoreFragment: "whenComparingAndReplace",
     triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal(),
   });
+}
+
+// ---------------------------------------------------------------------------
+// 最近关闭的标签页 / 窗口（SessionStore；历史页“最近关闭”视图）
+// ---------------------------------------------------------------------------
+
+export const CLOSED_TOPIC = "sessionstore-closed-objects-changed";
+
+function entryOf(tabState) {
+  const entries = tabState?.entries || [];
+  const i = Math.min(entries.length, Math.max(1, tabState?.index || entries.length)) - 1;
+  return entries[i] || {};
+}
+
+function iconOf(image) {
+  if (!image) return "";
+  try {
+    return lazy.PlacesUIUtils.getImageURL(image);
+  } catch (_) {
+    return "";
+  }
+}
+
+/**
+ * 读取最近关闭的标签页（所有已打开的非隐私窗口）与窗口，按关闭时间倒序。
+ * @returns {{ tabs: object[], windows: object[] }}
+ */
+export function getRecentlyClosed() {
+  const SS = lazy.SessionStore;
+  const tabs = [];
+  try {
+    for (const t of SS.getClosedTabData({ closedTabsFromAllWindows: true, private: false }) || []) {
+      const e = entryOf(t.state);
+      const url = e.url || "";
+      if (!url) continue;
+      tabs.push({
+        kind: "tab",
+        closedId: t.closedId,
+        closedAt: t.closedAt || 0,
+        title: t.title || e.title || url,
+        url,
+        icon: iconOf(t.image),
+        sourceWindowId: t.sourceWindowId || "",
+      });
+    }
+  } catch (e) {
+    console.error("[FlarefoxHistory] closed tabs", e);
+  }
+  const windows = [];
+  try {
+    for (const w of SS.getClosedWindowData() || []) {
+      const wtabs = (w.tabs || []).map((t) => {
+        const e = entryOf(t);
+        return { title: e.title || e.url || "", url: e.url || "", icon: iconOf(t.image) };
+      });
+      windows.push({
+        kind: "window",
+        closedId: w.closedId,
+        closedAt: w.closedAt || 0,
+        title: w.title || wtabs[(w.selected || 1) - 1]?.title || "",
+        tabs: wtabs,
+      });
+    }
+  } catch (e) {
+    console.error("[FlarefoxHistory] closed windows", e);
+  }
+  tabs.sort((a, b) => b.closedAt - a.closedAt);
+  windows.sort((a, b) => b.closedAt - a.closedAt);
+  return { tabs, windows };
+}
+
+/** 恢复一个关闭的标签页（恢复到 targetWin）或窗口。 */
+export function restoreClosed(closedId, targetWin) {
+  try {
+    return lazy.SessionStore.undoCloseById(closedId, false, targetWin) || null;
+  } catch (e) {
+    console.error("[FlarefoxHistory] restore closed", e);
+    return null;
+  }
+}
+
+/** 从“最近关闭”中移除（不再可恢复）。 */
+export function forgetClosed(item) {
+  try {
+    if (item.kind === "window") lazy.SessionStore.forgetClosedWindowById(item.closedId);
+    else lazy.SessionStore.forgetClosedTabById(item.closedId, { includePrivate: false });
+  } catch (e) {
+    console.error("[FlarefoxHistory] forget closed", e);
+  }
 }

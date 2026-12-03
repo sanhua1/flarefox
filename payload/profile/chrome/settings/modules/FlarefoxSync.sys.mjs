@@ -47,12 +47,15 @@ const SEEN_PREFIX = "services.sync.prefs.sync-seen.";
 const PREFS_ENGINE_PREF = "services.sync.engine.prefs";
 
 const APPEARANCE_COLORS = [
-  "sidebarBackground",
-  "normalForeground",
-  "normalBackground",
-  "activeForeground",
-  "activeBackground",
-  "hoverBackground",
+  "bg",
+  "fg",
+  "fieldBg",
+  "accent",
+  "popupBg",
+  "hoverBg",
+  "activeFg",
+  "fieldFg",
+  "tabBg",
 ];
 
 /**
@@ -73,16 +76,12 @@ const SPECS = [
     group: "appearance",
     mode: "object",
     refresh: true,
-    // 未启用的颜色只是“当前 Firefox 主题色”的快照，各设备主题不同，不算用户设置
-    isDefault: (field, json, local) => {
-      if (field === "fontSize") return json === '"m"';
-      if (field === "density") return json === '"compact"';
-      if (field.endsWith("Enabled")) return json === "false";
-      if (APPEARANCE_COLORS.includes(field)) return local[`appearance/${field}Enabled`] !== "true";
+    // 空字符串表示“跟随当前 Firefox 主题默认值”，不参与跨设备竞争
+    isDefault: (field, json) => {
+      if (field === "tooltipDelayMs") return json === "500";
+      if (APPEARANCE_COLORS.includes(field)) return json === '""';
       return false;
     },
-    ignoreChange: (field, local) =>
-      APPEARANCE_COLORS.includes(field) && local[`appearance/${field}Enabled`] !== "true",
   },
   { pref: "flarefox.quickActions.v1", group: "quickActions", mode: "whole", refresh: true },
   { pref: "flarefox.toolbarRows.v1", group: "toolbarRows", mode: "object", refresh: true },

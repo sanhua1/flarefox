@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name            LeftChrome
-// @description     PLAN.md v0.7.5 - bookmarks panel in the native sidebar
-// @version         0.7.5
+// @description     PLAN.md v0.7.11 - layered global palette architecture (theme as default source, per-slot overrides)
+// @version         0.7.11
 // @author          local
 // ==/UserScript==
 
@@ -120,6 +120,10 @@
  *   v0.7.3 adds an on/off switch: flarefox.disabled leaves Firefox stock except a "Turn Flarefox on" menu item.
  *   v0.7.4 fixes urlbar icon alignment/crowding (measured with tools/urlbar-probe) and adds a dev eval hook.
  *   v0.7.5 adds a bookmarks panel to the native sidebar (Ctrl+B switches tabs ↔ bookmarks).
+ *   v0.7.6 adds multi-select (Ctrl/Shift+click, group drag), tab hover previews and a recently-closed view in history.
+ *   v0.7.7 merges Button Layout into Appearance with a live, resizable mock of the whole sidebar (head + body).
+ *   v0.7.8 supports up to six button rows and adds buttons for hidden entry points (other sidebars, menu bar,
+ *          new container tab) plus all-tabs / screenshot / zoom / edit controls.
  *
  * SAFE: no style MutationObserver loops.
  */
@@ -139,7 +143,7 @@
   const PREF_SIDEBERY_CSS_BACKUP = "flarefox.sideberyCssBackup.v1";
   const PREF_SIDEBERY_THEME_SYNC = "flarefox.sideberyThemeSync.v1";
   const PREF_ACCENT_SHEET = "flarefox.accentSheet.v1";
-  const FLAREFOX_VERSION = "0.7.5";
+  const FLAREFOX_VERSION = "0.7.11";
   const SETTINGS_URL = "chrome://flarefox/content/settings.html";
   const LOGO_URL = "chrome://flarefox/content/icons/flarefox.svg";
   const ServicesApi = (() => {
@@ -339,7 +343,71 @@
     "panic-button",
     "privatebrowsing-button",
     "tab-groups-button",
+    "alltabs-button",
+    "screenshot-button",
+    "zoom-controls",
+    "edit-controls",
+    "flarefox-sidebars-button",
+    "flarefox-menubar-button",
+    "flarefox-container-button",
   ];
+
+  /**
+   * 不满足通用筛选（来源不是 builtin / 不是单按钮控件）但确认能放进按钮行的控件：
+   * 截图（Firefox 标为外部来源）、缩放与编辑（三格组合控件）、列出所有标签页（原在标签栏）、Flarefox 自己的按钮。
+   */
+  const TRUSTED_ACTION_IDS = new Set([
+    "alltabs-button",
+    "screenshot-button",
+    "zoom-controls",
+    "edit-controls",
+    "flarefox-sidebars-button",
+    "flarefox-menubar-button",
+    "flarefox-container-button",
+  ]);
+
+  /** 组合控件占用的按钮槽位数（计算侧栏最小宽度用）。 */
+  const ACTION_SLOT_COUNT = { "zoom-controls": 3, "edit-controls": 3 };
+
+  /** 读不到图标的控件在设置页里用的图标。 */
+  const ACTION_ICON_OVERRIDES = {
+    "zoom-controls": "chrome://global/skin/icons/plus.svg",
+    "edit-controls": "chrome://browser/skin/edit-cut.svg",
+    "screenshot-button": "chrome://browser/skin/screenshot.svg",
+    "flarefox-sidebars-button": "chrome://browser/skin/sidebar-expanded.svg",
+    "flarefox-menubar-button": "chrome://browser/skin/window.svg",
+    "flarefox-container-button": "chrome://browser/skin/new-tab.svg",
+  };
+
+  /**
+   * 组合控件在设置页预览里按真实样子分段绘制（图标 / 文字），与 Firefox 161 的子按钮图标一致。
+   * 缩放的中间段显示当前标签页的缩放比例（读不到时 100%）。
+   */
+  const ACTION_PARTS = {
+    "zoom-controls": [
+      { icon: "chrome://global/skin/icons/minus.svg" },
+      { text: "100%", id: "zoom-reset-button" },
+      { icon: "chrome://global/skin/icons/plus.svg" },
+    ],
+    "edit-controls": [
+      { icon: "chrome://browser/skin/edit-cut.svg" },
+      { icon: "chrome://global/skin/icons/edit-copy.svg" },
+      { icon: "chrome://browser/skin/edit-paste.svg" },
+    ],
+  };
+
+  function readActionParts(id) {
+    const parts = ACTION_PARTS[id];
+    if (!parts) return undefined;
+    return parts.map((part) => {
+      if (!part.id) return { ...part };
+      const label = $(part.id)?.getAttribute?.("label") || "";
+      return { text: /^d+%$/.test(label) ? label : part.text };
+    });
+  }
+
+  /** 按钮行上限：第一行（窗口控制所在行）+ 最多 5 行。 */
+  const MAX_BUTTON_ROWS = 6;
 
   const QUICK_ACTION_LABELS = IS_ZH
     ? {
@@ -366,6 +434,18 @@
         "panic-button": "清除近期历史",
         "privatebrowsing-button": "新建隐私窗口",
         "tab-groups-button": "标签页组",
+        "alltabs-button": "列出所有标签页",
+        "screenshot-button": "截图",
+        "zoom-controls": "缩放",
+        "edit-controls": "剪切 / 复制 / 粘贴",
+        "flarefox-sidebars-button": "其他侧栏",
+        "flarefox-menubar-button": "菜单栏",
+        "flarefox-container-button": "新建容器标签页",
+        "firefox-view-button": "Firefox View",
+        "home-button": "主页",
+        "library-button": "图书馆",
+        "mini-window-button": "迷你窗口",
+        "new-window-button": "新建窗口",
       }
     : {
         "fxa-toolbar-menu-button": "Firefox Account",
@@ -391,6 +471,18 @@
         "panic-button": "Forget Recent History",
         "privatebrowsing-button": "New Private Window",
         "tab-groups-button": "Tab Groups",
+        "alltabs-button": "List All Tabs",
+        "screenshot-button": "Screenshot",
+        "zoom-controls": "Zoom",
+        "edit-controls": "Cut / Copy / Paste",
+        "flarefox-sidebars-button": "Other Sidebars",
+        "flarefox-menubar-button": "Menu Bar",
+        "flarefox-container-button": "New Container Tab",
+        "firefox-view-button": "Firefox View",
+        "home-button": "Home",
+        "library-button": "Library",
+        "mini-window-button": "Mini Window",
+        "new-window-button": "New Window",
       };
 
   const QUICK_ACTION_EXCLUDED_IDS = new Set([
@@ -408,8 +500,6 @@
     "ai-window-toggle-button",
     "smartwindow-ask-button",
     "smart-window-ask-button",
-    "zoom-controls",
-    "edit-controls",
   ]);
 
   const SKIP_IDS = new Set([
@@ -535,7 +625,8 @@
     const paddingEnd = parseFloat(navStyle.paddingInlineEnd || navStyle.paddingRight) || 0;
     const contentWidth = Math.max(
       measureRowContentWidth(row1),
-      measureRowContentWidth(quickRow)
+      measureRowContentWidth(quickRow),
+      ...getExtraButtonRows().map((row) => measureRowContentWidth(row))
     );
     const minimumWidth = Math.ceil(contentWidth + paddingStart + paddingEnd);
     if (minimumWidth > 0) {
@@ -550,7 +641,7 @@
     // #nav-bar is position:fixed; top:0 — its bottom edge is exactly where Sidebery should start
     const r = nav.getBoundingClientRect();
     const h = Math.ceil(r.bottom); // viewport Y of bottom edge
-    if (h > 40 && h < 280) {
+    if (h > 40 && h < 480) {
       root.style.setProperty("--uc-chrome-height", h + "px");
     }
   }
@@ -841,25 +932,44 @@
     );
   }
 
-  /** 读取双行配置；首次升级时沿用原第二行配置。 */
+  /**
+   * 把按钮行列表规整为合法配置：每个按钮只出现一次（靠前的行优先），
+   * 至少两行（第一行 + 第二行），最多 MAX_BUTTON_ROWS 行；第三行起允许为空（用户主动加的空行）。
+   */
+  function normalizeToolbarRowList(list) {
+    const seen = new Set();
+    const rows = [];
+    const input = Array.isArray(list) ? list.slice(0, MAX_BUTTON_ROWS) : [];
+    while (input.length < 2) input.push([]);
+    for (const ids of input) {
+      const row = sanitizeToolbarActionIds(ids).filter((id) => !seen.has(id));
+      row.forEach((id) => seen.add(id));
+      rows.push(row);
+    }
+    return rows;
+  }
+
+  /** 配置对象 → 按钮行列表（[第一行, 第二行, ...more]）。 */
+  function toolbarRowList(rows) {
+    return [rows.row1, rows.row2, ...(rows.more || [])];
+  }
+
+  /**
+   * 读取按钮行配置；首次升级时沿用原第二行配置。
+   * 结构 { row1, row2, more: [[...], ...] }：row1/row2 保持旧字段（旧版本与同步兼容），more 是第三行起的行。
+   */
   function readToolbarRows() {
     try {
       const raw = ServicesApi?.prefs?.getStringPref(PREF_TOOLBAR_ROWS, "");
       if (raw) {
         const stored = JSON.parse(raw);
-        const row1 = sanitizeToolbarActionIds(stored?.row1);
-        const row1Set = new Set(row1);
-        const row2 = sanitizeToolbarActionIds(stored?.row2).filter(
-          (id) => !row1Set.has(id)
-        );
         if (Array.isArray(stored?.row1) && Array.isArray(stored?.row2)) {
-          if (
-            JSON.stringify(stored.row1) !== JSON.stringify(row1) ||
-            JSON.stringify(stored.row2) !== JSON.stringify(row2)
-          ) {
-            saveToolbarRows(row1, row2);
-          }
-          return { row1, row2 };
+          const more = Array.isArray(stored.more) ? stored.more.filter(Array.isArray) : [];
+          const [row1, row2, ...rest] = normalizeToolbarRowList([stored.row1, stored.row2, ...more]);
+          const rows = { row1, row2, more: rest };
+          const before = JSON.stringify({ row1: stored.row1, row2: stored.row2, more });
+          if (before !== JSON.stringify(rows)) saveToolbarRows(toolbarRowList(rows));
+          return rows;
         }
       }
     } catch (error) {
@@ -868,18 +978,16 @@
     return {
       row1: [...DEFAULT_ROW1_ACTION_IDS],
       row2: readQuickActionIds(),
+      more: [],
     };
   }
 
-  /** 持久化两个按钮行的归属和顺序。 */
-  function saveToolbarRows(row1Ids, row2Ids) {
-    const row1 = sanitizeToolbarActionIds(row1Ids);
-    const row1Set = new Set(row1);
-    const row2 = sanitizeToolbarActionIds(row2Ids).filter((id) => !row1Set.has(id));
-    ServicesApi?.prefs?.setStringPref(
-      PREF_TOOLBAR_ROWS,
-      JSON.stringify({ row1, row2 })
-    );
+  /** 持久化全部按钮行的归属和顺序（参数：按钮行列表）。 */
+  function saveToolbarRows(list) {
+    const [row1, row2, ...more] = normalizeToolbarRowList(list);
+    // more 始终写出（空数组也写）：设置同步把“字段消失”视为旧版本丢字段而不是删除，
+    // 减少行数必须是一次真实的字段修改才能同步到其他设备。
+    ServicesApi?.prefs?.setStringPref(PREF_TOOLBAR_ROWS, JSON.stringify({ row1, row2, more }));
   }
 
   /**
@@ -1161,18 +1269,22 @@
 
   let liveFirefoxThemeColors = {};
 
-  /** 从 Firefox 运行时主题对象提取九项基础色。 */
+  /** 从 Firefox 运行时主题对象提取显式语义色（切回默认主题时清空旧缓存）。 */
   function captureLiveFirefoxThemeColors(themeData) {
     if (!themeData || typeof themeData !== "object") return;
     if (themeData.window && themeData.window !== win.docShell?.outerWindowID) return;
     const theme = themeData.theme;
-    if (!theme || typeof theme !== "object") return;
+    if (!theme || typeof theme !== "object") {
+      liveFirefoxThemeColors = {};
+      return;
+    }
     liveFirefoxThemeColors = {
       toolbar: theme.toolbarColor,
       toolbar_text: theme.toolbar_text,
       frame: theme.accentcolor,
       tab_background_text: theme.textcolor,
       toolbar_field: theme.toolbar_field,
+      toolbar_field_focus: theme.toolbar_field_focus,
       toolbar_field_text: theme.toolbar_field_text,
       tab_line: theme.tab_line,
       popup: theme.popup,
@@ -1192,195 +1304,104 @@
     }
   }
 
-  /** 只读取 Firefox Color 九项基础色，并在这些基础色之间回退。 */
-  function readFirefoxThemePalette() {
-    const nav = $("nav-bar") || root;
-    const rootStyle = win.getComputedStyle(root);
-    const navStyle = win.getComputedStyle(nav);
-    const colors = readActiveFirefoxThemeColors();
-    const basic = (name) => normalizeFirefoxManifestColor(colors[name]);
-    const live = (name) => normalizeFirefoxManifestColor(liveFirefoxThemeColors[name]);
-    const toolbarBackground = resolveFirefoxThemeBackground(
-      [
-        live("toolbar"),
-        navStyle.getPropertyValue("--toolbar-bgcolor"),
-        rootStyle.getPropertyValue("--toolbar-bgcolor"),
-        basic("toolbar"),
-        rootStyle.getPropertyValue("--lwt-accent-color"),
-        basic("frame"),
-      ],
-      "rgb(26, 26, 26)"
-    );
-    const frameBackground = resolveFirefoxThemeBackground(
-      [
-        live("frame"),
-        rootStyle.getPropertyValue("--lwt-accent-color"),
-        basic("frame"),
-        toolbarBackground,
-      ],
-      toolbarBackground
-    );
-    const toolbarForeground = resolveFirefoxThemeColor(
-      live("toolbar_text") ||
-        navStyle.getPropertyValue("--toolbar-color") ||
-        rootStyle.getPropertyValue("--toolbar-color") ||
-        basic("toolbar_text") ||
-        rootStyle.getPropertyValue("--lwt-text-color") ||
-        basic("tab_background_text") ||
-        "",
-      "rgb(249, 249, 250)"
-    );
-    const tabForeground = resolveFirefoxThemeColor(
-      live("tab_background_text") ||
-        rootStyle.getPropertyValue("--lwt-text-color") ||
-        basic("tab_background_text") ||
-        toolbarForeground,
-      toolbarForeground
-    );
-    const searchBackground = resolveFirefoxThemeBackground(
-      [
-        live("toolbar_field"),
-        navStyle.getPropertyValue("--toolbar-field-background-color"),
-        rootStyle.getPropertyValue("--toolbar-field-background-color"),
-        basic("toolbar_field"),
-        toolbarBackground,
-      ],
-      toolbarBackground
-    );
-    const searchForeground = resolveFirefoxThemeColor(
-      live("toolbar_field_text") ||
-        navStyle.getPropertyValue("--toolbar-field-color") ||
-        rootStyle.getPropertyValue("--toolbar-field-color") ||
-        basic("toolbar_field_text") ||
-        toolbarForeground,
-      toolbarForeground
-    );
-    const popupBackground = resolveFirefoxThemeBackground(
-      [
-        live("popup"),
-        rootStyle.getPropertyValue("--arrowpanel-background"),
-        rootStyle.getPropertyValue("--panel-background"),
-        basic("popup"),
-        frameBackground,
-      ],
-      frameBackground
-    );
-    const popupForeground = resolveFirefoxThemeColor(
-      live("popup_text") ||
-        rootStyle.getPropertyValue("--arrowpanel-color") ||
-        rootStyle.getPropertyValue("--panel-color") ||
-        basic("popup_text") ||
-        tabForeground,
-      tabForeground
-    );
-    const declaredTabHighlight = live("tab_line") || basic("tab_line")
-      ? resolveFirefoxThemeColor(
-          live("tab_line") ||
-            rootStyle.getPropertyValue("--lwt-tab-line-color") ||
-            basic("tab_line"),
-          ""
-        )
-      : "";
-    const tabHighlight =
-      declaredTabHighlight ||
-      mixFirefoxThemeColors(frameBackground, tabForeground, 0.18);
-    return {
-      frameBackground,
-      toolbarBackground,
-      toolbarForeground,
-      tabForeground,
-      searchBackground,
-      searchForeground,
-      popupBackground,
-      popupForeground,
-      tabHighlight,
-      activeBackground: tabHighlight,
-      fingerprint: JSON.stringify({
-        frameBackground,
-        toolbarBackground,
-        toolbarForeground,
-        tabForeground,
-        searchBackground,
-        searchForeground,
-        popupBackground,
-        popupForeground,
-        tabHighlight,
-      }),
-    };
-  }
-
-  /** 把九项基础色写入 Flarefox，不再继承主题进阶图标色。 */
-  function applyFlarefoxThemePalette(palette) {
-    root.style.setProperty("--uc-chrome-bg", palette.toolbarBackground, "important");
-    root.style.setProperty("--uc-chrome-fg", palette.toolbarForeground, "important");
-    root.style.setProperty("--uc-frame-bg", palette.frameBackground, "important");
-    root.style.setProperty("--uc-search-bg", palette.searchBackground, "important");
-    root.style.setProperty("--uc-search-fg", palette.searchForeground, "important");
-    root.style.setProperty("--uc-tab-highlight", palette.tabHighlight, "important");
-  }
-
-  /** 按亮度为强调色选择可读的文字色。 */
-  function pickAccentText(background) {
-    const parts = /^rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)/i.exec(background);
-    if (!parts) return "rgb(255, 255, 255)";
-    const [r, g, b] = parts.slice(1, 4).map((v) => {
-      const c = Number(v) / 255;
-      return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-    });
-    const luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-    return luminance > 0.4 ? "rgb(21, 20, 26)" : "rgb(255, 255, 255)";
+  /** 判断 Firefox 未声明背景色时的默认明暗基调（不依赖被 USER_SHEET 覆盖的 CSS 变量）。 */
+  function detectFallbackColorScheme() {
+    try {
+      const themeId = ServicesApi?.prefs?.getStringPref("extensions.activeThemeID", "");
+      if (themeId === "firefox-compact-light@mozilla.org") return "light";
+      if (themeId === "firefox-compact-dark@mozilla.org") return "dark";
+    } catch (_) {}
+    try {
+      const pref = ServicesApi?.prefs?.getIntPref("ui.systemUsesDarkTheme", -1);
+      if (pref === 0) return "light";
+      if (pref === 1) return "dark";
+    } catch (_) {}
+    try {
+      if (win.matchMedia?.("(prefers-color-scheme: light)")?.matches) return "light";
+    } catch (_) {}
+    return "dark";
   }
 
   /**
-   * 用全局 USER_SHEET 把 Firefox 强调色（含 Nova 紫色）统一成 Flarefox 激活项背景色。
-   * 只匹配 chrome:// 与特权 about: 页面，不影响普通网页；样式表进程级生效，
-   * 通过 pref 记录上一次的 URI，颜色变化时先注销旧表。
+   * Layer 1（纯净主题采集）：
+   * 只从 LightweightThemeManager 与活动主题 manifest 读取显式语义色，
+   * 绝不回读被 Flarefox USER_SHEET 覆盖过的 :root CSS 变量，彻底避免自污染。
    */
-  function applyFlarefoxAccent(accentValue, textValue, hoverValue) {
-    const accent = resolveFirefoxThemeColor(accentValue, "");
-    if (!accent) return;
-    const text = resolveFirefoxThemeColor(textValue, "") || pickAccentText(accent);
-    // 悬停色：用户设置优先，否则取激活项背景色的半透明版本，替换 Nova 固定的灰紫色。
-    const customHover = resolveFirefoxThemeColor(hoverValue, "");
-    const itemHover = customHover || `color-mix(in srgb, ${accent} 45%, transparent)`;
-    const itemActive = customHover
-      ? `color-mix(in srgb, ${customHover} 80%, currentColor)`
-      : `color-mix(in srgb, ${accent} 65%, transparent)`;
-    root.style.setProperty("--flarefox-accent", accent, "important");
-    root.style.setProperty("--flarefox-accent-text", text, "important");
-    root.style.setProperty("--flarefox-hover", itemHover, "important");
+  function readFirefoxThemeSource() {
+    const colors = readActiveFirefoxThemeColors();
+    const basic = (name) => normalizeFirefoxManifestColor(colors[name]);
+    const live = (name) => normalizeFirefoxManifestColor(liveFirefoxThemeColors[name]);
+    const pickVisible = (candidates) => resolveFirefoxThemeBackground(candidates, "");
+    const pickAny = (candidates) => {
+      for (const value of candidates) {
+        const resolved = resolveFirefoxThemeColor(value, "");
+        if (resolved) return resolved;
+      }
+      return "";
+    };
+    return {
+      bg: pickVisible([live("frame"), basic("frame"), live("toolbar"), basic("toolbar")]),
+      fg: pickAny([
+        live("tab_background_text"),
+        basic("tab_background_text"),
+        live("toolbar_text"),
+        basic("toolbar_text"),
+      ]),
+      fieldBg: pickVisible([live("toolbar_field"), basic("toolbar_field")]),
+      fieldBgFocus: pickVisible([live("toolbar_field_focus"), basic("toolbar_field_focus")]),
+      fieldFg: pickAny([live("toolbar_field_text"), basic("toolbar_field_text")]),
+      accent: pickVisible([live("tab_line"), basic("tab_line")]),
+      popupBg: pickVisible([live("popup"), basic("popup")]),
+      popupFg: pickAny([live("popup_text"), basic("popup_text")]),
+      fallbackScheme: detectFallbackColorScheme(),
+    };
+  }
 
-    const hover = `color-mix(in srgb, ${accent} 86%, ${text})`;
-    const active = `color-mix(in srgb, ${accent} 72%, ${text})`;
-    const css = `@-moz-document url-prefix("chrome:"), regexp("^about:(?!blank|srcdoc).*$") {
-@media not (forced-colors) {
-:root {
-  --flarefox-accent: ${accent} !important;
-  --flarefox-accent-text: ${text} !important;
-  --color-accent-primary: ${accent} !important;
-  --color-accent-primary-hover: ${hover} !important;
-  --color-accent-primary-active: ${active} !important;
-  --color-accent-primary-selected: ${accent} !important;
-  --button-background-color-primary: ${accent} !important;
-  --button-background-color-primary-hover: ${hover} !important;
-  --button-background-color-primary-active: ${active} !important;
-  --button-text-color-primary: ${text} !important;
-  --button-text-color-primary-hover: ${text} !important;
-  --button-text-color-primary-active: ${text} !important;
-  --focus-outline-color: ${accent} !important;
-  --icon-color-information: ${accent} !important;
-  --flarefox-hover: ${itemHover} !important;
-  --button-background-color-hover: ${itemHover} !important;
-  --button-background-color-active: ${itemActive} !important;
-  --button-background-color-ghost-hover: ${itemHover} !important;
-  --button-background-color-ghost-active: ${itemActive} !important;
-  --button-background-color-menu-hover: ${itemHover} !important;
-  --button-background-color-menu-active: ${itemActive} !important;
-  --toolbarbutton-background-color-hover: ${itemHover} !important;
-  --toolbarbutton-background-color-active: ${itemActive} !important;
-}
-}
-}`;
+  /** 全局配色核心模块（纯函数，浏览器层、设置页预览与单测共用）。 */
+  const APPEARANCE_PALETTE_MODULE_URL = "chrome://flarefox/content/modules/appearance-palette.mjs";
+  let appearancePaletteModule = null;
+  function loadAppearancePalette() {
+    if (!appearancePaletteModule) {
+      try {
+        appearancePaletteModule = ChromeUtils.importESModule(APPEARANCE_PALETTE_MODULE_URL);
+      } catch (error) {
+        log("load appearance palette", error);
+      }
+    }
+    return appearancePaletteModule;
+  }
+
+  /** 把解析后的完整全局配色写入主窗口 CSS 变量。 */
+  function applyFlarefoxWindowPalette(resolved) {
+    root.style.setProperty("--uc-chrome-bg", resolved.background, "important");
+    root.style.setProperty("--uc-chrome-fg", resolved.foreground, "important");
+    root.style.setProperty("--uc-frame-bg", resolved.background, "important");
+    root.style.setProperty("--uc-search-bg", resolved.fieldBackground, "important");
+    root.style.setProperty("--uc-search-bg-focus", resolved.fieldBackgroundFocus, "important");
+    root.style.setProperty("--uc-search-fg", resolved.fieldForeground, "important");
+    root.style.setProperty("--uc-tab-highlight", resolved.accent, "important");
+
+    root.style.setProperty("--ff-sidebar-bg", resolved.background, "important");
+    root.style.setProperty("--ff-tab-fg", resolved.foreground, "important");
+    if (resolved.tabBackground) root.style.setProperty("--ff-tab-bg", resolved.tabBackground, "important");
+    else root.style.removeProperty("--ff-tab-bg");
+    root.style.setProperty("--ff-active-fg", resolved.activeForeground, "important");
+    root.style.setProperty("--ff-active-bg", resolved.accent, "important");
+    root.style.setProperty("--ff-hover-bg", resolved.hoverBackground, "important");
+
+    root.style.setProperty("--flarefox-accent", resolved.accent, "important");
+    root.style.setProperty("--flarefox-accent-text", resolved.activeForeground, "important");
+    root.style.setProperty("--flarefox-hover", resolved.hoverBackground, "important");
+  }
+
+  /**
+   * 用进程级 USER_SHEET 统一覆盖 chrome:// 与特权 about: 页面的全局配色（不影响普通网页）。
+   * 通过 pref 记录上一次注册的 URI，配色变化时先注销旧表再注册新表。
+   */
+  function applyFlarefoxGlobalSheet(resolved) {
+    const P = loadAppearancePalette();
+    const css = P?.buildGlobalStyleSheet?.(resolved);
+    if (!css) return;
     const spec = "data:text/css;charset=utf-8," + encodeURIComponent(css);
     try {
       const sss = (win.Cc || Components.classes)["@mozilla.org/content/style-sheet-service;1"].getService(
@@ -1401,182 +1422,95 @@
       sss.loadAndRegisterSheet(ServicesApi.io.newURI(spec), sss.USER_SHEET);
       ServicesApi?.prefs?.setStringPref(PREF_ACCENT_SHEET, spec);
     } catch (error) {
-      log("apply accent sheet", error);
+      log("apply global palette sheet", error);
     }
   }
 
-  /** 强调色取 Flarefox 激活项背景色；未启用时回退到主题高亮色。 */
-  function applyFlarefoxAccentFromAppearance(appearance) {
-    const palette = readFirefoxThemePalette();
-    applyFlarefoxAccent(
-      appearance?.activeBackgroundEnabled ? appearance.activeBackground : palette.activeBackground,
-      appearance?.activeForegroundEnabled ? appearance.activeForeground : "",
-      appearance?.hoverBackgroundEnabled ? appearance.hoverBackground : ""
-    );
+  /** 兼容内部旧调用点：统一走完整外观应用。 */
+  function applyFlarefoxAccentFromAppearance() {
+    applyFlarefoxAppearance();
   }
 
-  const FLAREFOX_APPEARANCE_COLOR_FIELDS = [
-    "sidebarBackground",
-    "normalForeground",
-    "normalBackground",
-    "activeForeground",
-    "activeBackground",
-    "hoverBackground",
-  ];
-
-  /** 从当前 Firefox 实时主题色构造外观默认值（所有颜色默认跟随 Firefox 主题）。 */
-  function buildDefaultFlarefoxAppearance(palette = readFirefoxThemePalette()) {
-    const hoverFallback = mixFirefoxThemeColors(
-      palette.frameBackground,
-      palette.activeBackground,
-      0.35
-    );
-    return {
-      fontSize: "m",
-      density: "compact",
-      sidebarBackgroundEnabled: false,
-      sidebarBackground: palette.frameBackground,
-      normalForegroundEnabled: false,
-      normalForeground: palette.tabForeground,
-      normalBackgroundEnabled: false,
-      normalBackground: palette.frameBackground,
-      activeForegroundEnabled: false,
-      activeForeground: palette.tabForeground,
-      activeBackgroundEnabled: false,
-      activeBackground: palette.activeBackground,
-      hoverBackgroundEnabled: false,
-      hoverBackground: hoverFallback,
-    };
+  /** 构造当前主题对应的默认外观对象（全部色槽为空串 = 跟随主题）。 */
+  function buildDefaultFlarefoxAppearance() {
+    const P = loadAppearancePalette();
+    return P?.normalizeAppearance?.({}, defaultTooltipDelay()) || { tooltipDelayMs: defaultTooltipDelay() };
   }
 
-  /** 读取 Flarefox 自身外观设置（不依赖 Sidebery；未自定义的颜色默认实时显示 Firefox 主题色）。 */
+  /* ---------- 鼠标悬停提示文字的延迟（Firefox 全局 pref ui.tooltip.delay_ms） ----------
+   * 存在外观设置里（随 Flarefox 设置同步），应用时写到 Firefox 的 pref；等于 Firefox 默认值时清除用户值。
+   */
+  const TOOLTIP_DELAY_PREF = "ui.tooltip.delay_ms";
+
+  function defaultTooltipDelay() {
+    try {
+      return ServicesApi.prefs.getDefaultBranch("").getIntPref(TOOLTIP_DELAY_PREF, 500);
+    } catch (_) {
+      return 500;
+    }
+  }
+
+  function clampTooltipDelay(value, fallback) {
+    const n = Math.round(Number(value));
+    return Number.isFinite(n) ? Math.max(0, Math.min(3000, n)) : fallback;
+  }
+
+  function currentTooltipDelay() {
+    try {
+      return ServicesApi.prefs.getIntPref(TOOLTIP_DELAY_PREF, defaultTooltipDelay());
+    } catch (_) {
+      return defaultTooltipDelay();
+    }
+  }
+
+  function applyTooltipDelay(value) {
+    const ms = clampTooltipDelay(value, defaultTooltipDelay());
+    try {
+      if (ms === currentTooltipDelay() && (ms !== defaultTooltipDelay() || !ServicesApi.prefs.prefHasUserValue(TOOLTIP_DELAY_PREF))) {
+        return;
+      }
+      if (ms === defaultTooltipDelay()) ServicesApi.prefs.clearUserPref(TOOLTIP_DELAY_PREF);
+      else ServicesApi.prefs.setIntPref(TOOLTIP_DELAY_PREF, ms);
+    } catch (error) {
+      log("apply tooltip delay", error);
+    }
+  }
+
+  /** 读取 Flarefox 外观设置（新扁平结构：空字符串 = 跟随当前 Firefox 主题默认值）。 */
   function readFlarefoxAppearance() {
-    const palette = readFirefoxThemePalette();
-    const defaults = buildDefaultFlarefoxAppearance(palette);
     let stored = {};
     try {
       stored = JSON.parse(ServicesApi?.prefs?.getStringPref(PREF_APPEARANCE, "{}") || "{}") || {};
     } catch (_) {}
-
-    const Tabs = loadFlarefoxModule(TABS_MODULE_URL);
-    const tabsSettings = Tabs?.readTabsSettings?.() || null;
-
-    const result = {
-      fontSize: SIDEBERY_FONT_SIZES.includes(stored.fontSize)
-        ? stored.fontSize
-        : tabsSettings && SIDEBERY_FONT_SIZES.includes(tabsSettings.fontSize)
-          ? tabsSettings.fontSize
-          : defaults.fontSize,
-      density: SIDEBERY_DENSITIES.includes(stored.density)
-        ? stored.density
-        : tabsSettings && SIDEBERY_DENSITIES.includes(tabsSettings.density)
-          ? tabsSettings.density
-          : defaults.density,
-    };
-
-    for (const field of FLAREFOX_APPEARANCE_COLOR_FIELDS) {
-      const legacyKey = field === "sidebarBackground" ? "sideberyBackground" : field;
-      const enabled = Boolean(
-        stored[`${field}Enabled`] ?? stored[`${legacyKey}Enabled`] ?? false
-      );
-      const savedColor = stored[field] || stored[legacyKey] || "";
-      result[`${field}Enabled`] = enabled;
-      // 关闭自定义时展示当前 Firefox 主题色，方便用户直观预览并按需开启覆盖
-      result[field] = enabled && savedColor ? savedColor : defaults[field];
-    }
-    return result;
+    const P = loadAppearancePalette();
+    return P?.normalizeAppearance?.(stored, currentTooltipDelay()) || { tooltipDelayMs: currentTooltipDelay() };
   }
 
-  /** 把 Flarefox 外观设置与当前 Firefox 主题应用到主窗口变量和全局强调色。 */
+  /** 把当前 Firefox 主题源 + 用户覆盖设置解析为完整配色，并应用到窗口与全局样式表。 */
   function applyFlarefoxAppearance(appearance = readFlarefoxAppearance()) {
-    const palette = readFirefoxThemePalette();
-    applyFlarefoxThemePalette(palette);
-
-    const sidebarBg =
-      appearance?.sidebarBackgroundEnabled && appearance.sidebarBackground
-        ? resolveFirefoxThemeColor(appearance.sidebarBackground, palette.frameBackground)
-        : palette.frameBackground;
-    const tabFg =
-      appearance?.normalForegroundEnabled && appearance.normalForeground
-        ? resolveFirefoxThemeColor(appearance.normalForeground, palette.tabForeground)
-        : palette.tabForeground;
-    const tabBg =
-      appearance?.normalBackgroundEnabled && appearance.normalBackground
-        ? resolveFirefoxThemeColor(appearance.normalBackground, "")
-        : "";
-    const activeFg =
-      appearance?.activeForegroundEnabled && appearance.activeForeground
-        ? resolveFirefoxThemeColor(appearance.activeForeground, palette.tabForeground)
-        : palette.tabForeground;
-    const activeBg =
-      appearance?.activeBackgroundEnabled && appearance.activeBackground
-        ? resolveFirefoxThemeColor(appearance.activeBackground, palette.activeBackground)
-        : palette.activeBackground;
-    const hoverBg =
-      appearance?.hoverBackgroundEnabled && appearance.hoverBackground
-        ? resolveFirefoxThemeColor(appearance.hoverBackground, "")
-        : "";
-
-    root.style.setProperty("--ff-sidebar-bg", sidebarBg, "important");
-    root.style.setProperty("--ff-tab-fg", tabFg, "important");
-    if (tabBg) root.style.setProperty("--ff-tab-bg", tabBg, "important");
-    else root.style.removeProperty("--ff-tab-bg");
-    root.style.setProperty("--ff-active-fg", activeFg, "important");
-    root.style.setProperty("--ff-active-bg", activeBg, "important");
-    if (hoverBg) root.style.setProperty("--ff-hover-bg", hoverBg, "important");
-    else root.style.removeProperty("--ff-hover-bg");
-
-    applyFlarefoxAccent(
-      activeBg,
-      appearance?.activeForegroundEnabled ? activeFg : "",
-      hoverBg
-    );
+    const P = loadAppearancePalette();
+    if (!P) return;
+    const theme = readFirefoxThemeSource();
+    // 对用户手动输入的颜色先走 CSS 解析规范化（如命名的颜色），不合法的回退为空串交由主题兜底
+    const normalizedOverrides = {};
+    for (const slot of P.COLOR_SLOTS) {
+      const raw = typeof appearance?.[slot] === "string" ? appearance[slot].trim() : "";
+      normalizedOverrides[slot] = raw ? resolveFirefoxThemeColor(raw, raw) : "";
+    }
+    const resolved = P.resolveFlarefoxPalette({ theme, overrides: normalizedOverrides });
+    applyFlarefoxWindowPalette(resolved);
+    applyFlarefoxGlobalSheet(resolved);
+    if (appearance && "tooltipDelayMs" in appearance) applyTooltipDelay(appearance.tooltipDelayMs);
   }
 
-  /** 保存 Flarefox 外观设置（独立于 Sidebery；若 Sidebery 仍在用则顺手静默同步）。 */
+  /** 保存 Flarefox 外观设置（始终写出全部字段以保证字段级同步完整）。 */
   async function saveFlarefoxAppearance(appearance) {
-    const palette = readFirefoxThemePalette();
-    const defaults = buildDefaultFlarefoxAppearance(palette);
-    const clean = {
-      fontSize: SIDEBERY_FONT_SIZES.includes(appearance?.fontSize)
-        ? appearance.fontSize
-        : defaults.fontSize,
-      density: SIDEBERY_DENSITIES.includes(appearance?.density)
-        ? appearance.density
-        : defaults.density,
+    const P = loadAppearancePalette();
+    const clean = P?.normalizeAppearance?.(appearance, defaultTooltipDelay()) || {
+      tooltipDelayMs: clampTooltipDelay(appearance?.tooltipDelayMs, defaultTooltipDelay()),
     };
-
-    for (const field of FLAREFOX_APPEARANCE_COLOR_FIELDS) {
-      const legacyKey = field === "sidebarBackground" ? "sideberyBackground" : field;
-      const enabled = Boolean(appearance?.[`${field}Enabled`] ?? appearance?.[`${legacyKey}Enabled`]);
-      const rawVal = String(appearance?.[field] ?? appearance?.[legacyKey] ?? "").trim();
-      clean[`${field}Enabled`] = enabled;
-      clean[field] = enabled && rawVal ? rawVal : defaults[field];
-    }
-
     ServicesApi?.prefs?.setStringPref(PREF_APPEARANCE, JSON.stringify(clean));
-
-    // 与侧栏标签模块共享字号和密度
-    const Tabs = loadFlarefoxModule(TABS_MODULE_URL);
-    if (Tabs) {
-      const cur = Tabs.readTabsSettings();
-      if (cur.fontSize !== clean.fontSize || cur.density !== clean.density) {
-        Tabs.saveTabsSettings({ ...cur, fontSize: clean.fontSize, density: clean.density });
-      }
-    }
-
     applyFlarefoxAppearance(clean);
-
-    // 仅当未开启原生侧栏且装有 Sidebery 时静默同步，绝不报错
-    if (Tabs && !Tabs.readTabsSettings().nativeSidebar) {
-      try {
-        await saveSideberyAppearance({
-          ...clean,
-          sideberyBackgroundEnabled: clean.sidebarBackgroundEnabled,
-          sideberyBackground: clean.sidebarBackground,
-        });
-      } catch (_) {}
-    }
     return clean;
   }
 
@@ -1668,8 +1602,23 @@
       sideberyThemeSyncQueued = true;
       return sideberyThemeSyncPromise;
     }
-    const palette = readFirefoxThemePalette();
-    applyFlarefoxThemePalette(palette);
+    const P = loadAppearancePalette();
+    const theme = readFirefoxThemeSource();
+    const resolved = P?.resolveFlarefoxPalette?.({ theme, overrides: {} }) || {};
+    const palette = {
+      frameBackground: resolved.background,
+      toolbarBackground: resolved.background,
+      toolbarForeground: resolved.foreground,
+      tabForeground: resolved.foreground,
+      searchBackground: resolved.fieldBackground,
+      searchForeground: resolved.fieldForeground,
+      popupBackground: resolved.popupBackground,
+      popupForeground: resolved.popupForeground,
+      tabHighlight: resolved.accent,
+      activeBackground: resolved.accent,
+      fingerprint: JSON.stringify(theme),
+    };
+    applyFlarefoxAppearance();
 
     const newestWindow = ServicesApi?.wm?.getMostRecentWindow?.("navigator:browser");
     if (newestWindow && newestWindow !== win) return;
@@ -1919,14 +1868,22 @@
 
       const isDefault =
         DEFAULT_ROW1_ACTION_IDS.includes(id) || DEFAULT_QUICK_ACTION_IDS.includes(id);
+      const trusted = TRUSTED_ACTION_IDS.has(id);
       if (!isDefault) {
         if (widget?.webExtension || isAiJunk(node)) return;
         if (widget?.provider === CUI.PROVIDER_API) {
-          if (widget.source && widget.source !== CUI.SOURCE_BUILTIN) return;
-          if (widget.type !== "button" && widget.type !== "view") return;
+          if (!trusted && widget.source && widget.source !== CUI.SOURCE_BUILTIN) return;
+          if (!trusted && widget.type !== "button" && widget.type !== "view") return;
         } else if (!node || node.localName !== "toolbarbutton") {
           return;
         }
+      }
+      // 容器功能关闭时不提供“新建容器标签页”
+      if (
+        id === "flarefox-container-button" &&
+        !ServicesApi?.prefs?.getBoolPref("privacy.userContext.enabled", false)
+      ) {
+        return;
       }
 
       const label =
@@ -1938,7 +1895,8 @@
       candidates.set(id, {
         id,
         label: String(label),
-        icon: getToolbarActionIcon(node, id),
+        icon: getToolbarActionIcon(node, id) || ACTION_ICON_OVERRIDES[id] || "",
+        parts: readActionParts(id),
       });
     };
 
@@ -1965,13 +1923,14 @@
     }
 
     const configuredRows = readToolbarRows();
-    for (const id of [...configuredRows.row1, ...configuredRows.row2]) {
+    for (const id of toolbarRowList(configuredRows).flat()) {
       if (!candidates.has(id)) {
         const node = findWidgetNode(id);
         candidates.set(id, {
           id,
           label: QUICK_ACTION_LABELS[id] || id,
-          icon: getToolbarActionIcon(node, id),
+          icon: getToolbarActionIcon(node, id) || ACTION_ICON_OVERRIDES[id] || "",
+          parts: readActionParts(id),
         });
       }
     }
@@ -2513,11 +2472,17 @@
   }
 
   /** 读取当前 Flarefox 栏宽度和 Firefox 主题颜色供设置页仿真。 */
+  /**
+   * 设置页「外观」实时预览需要的实测数据：头部四行的尺寸、按钮/图标大小、红绿灯、地址栏外观、
+   * 扩展图标、侧栏边距与分隔条宽度等。预览据此绘制与真实左上角一模一样的头部。
+   */
   function readToolbarPreview() {
     const host = $("uc-left-host") || $("nav-bar");
     const rootStyle = win.getComputedStyle(root);
     const hostStyle = host ? win.getComputedStyle(host) : rootStyle;
-    const measuredWidth = Math.round(host?.getBoundingClientRect?.().width || 0);
+    const sidebarBox = $("sidebar-box");
+    const measuredWidth = Math.round(sidebarBox?.getBoundingClientRect?.().width || 0) ||
+      Math.round(host?.getBoundingClientRect?.().width || 0);
     const background =
       hostStyle.backgroundColor !== "rgba(0, 0, 0, 0)"
         ? hostStyle.backgroundColor
@@ -2525,12 +2490,148 @@
     const foreground =
       hostStyle.color || rootStyle.getPropertyValue("--toolbar-color").trim();
     const border = rootStyle.getPropertyValue("--chrome-content-separator-color").trim();
+    const num = (value, fallback) => {
+      const n = parseFloat(value);
+      return Number.isFinite(n) ? n : fallback;
+    };
+    const height = (id, fallback) => {
+      const h = $(id)?.getBoundingClientRect?.().height || 0;
+      return h > 4 ? Math.round(h * 10) / 10 : fallback;
+    };
+    const metrics = {
+      pad: num(rootStyle.getPropertyValue("--uc-pad"), 4),
+      gap: num(rootStyle.getPropertyValue("--uc-gap"), 3),
+      sidebarGap: num(rootStyle.getPropertyValue("--uc-sidebar-gap"), 0),
+      row1Height: height("uc-left-row1", 26),
+      quickHeight: height("uc-left-quick-actions", 26),
+      // 真实界面当前的按钮行数：设置页草稿行数不同时，按差值调整模拟头部高度
+      buttonRows: 2 + getExtraButtonRows().length,
+      slotCounts: ACTION_SLOT_COUNT,
+      urlHeight: height("uc-left-row2", 24),
+      extHeight: height("uc-left-row3", 32),
+      buttonWidth: 24,
+      buttonHeight: 26,
+      iconSize: 16,
+      extButtonSize: 32,
+      extIconSize: 18,
+      sidebarPadLeft: 0,
+      splitterWidth: 4,
+      maxWidth: 0,
+      fontFamily: hostStyle.fontFamily || "",
+      fontSize: num(hostStyle.fontSize, 12),
+      chromeBackground: rootStyle.getPropertyValue("--uc-chrome-bg").trim() || background || "#1a1a1a",
+      chromeForeground: rootStyle.getPropertyValue("--uc-chrome-fg").trim() || foreground || "#f9f9fa",
+      searchBackground: rootStyle.getPropertyValue("--uc-search-bg").trim(),
+      searchForeground: rootStyle.getPropertyValue("--uc-search-fg").trim(),
+      // 浏览器界面的设备像素比（只含系统缩放）；设置页据此抵消网页缩放，让预览与真实界面同样大
+      devicePixelRatio: win.devicePixelRatio || 1,
+      headTop: 0,
+      headHeight: num(rootStyle.getPropertyValue("--uc-chrome-height"), 0),
+      lights: [],
+      lightsMarginEnd: 4,
+      urlbar: null,
+      extensions: [],
+    };
+    try {
+      const hostTop = $("uc-left-host")?.getBoundingClientRect?.().top || 0;
+      if (hostTop > 0 && hostTop < 60) metrics.headTop = Math.round(hostTop * 10) / 10;
+      const button = $("back-button") || $("forward-button");
+      if (button) {
+        const r = button.getBoundingClientRect();
+        if (r.width > 4) metrics.buttonWidth = Math.round(r.width * 10) / 10;
+        if (r.height > 4) metrics.buttonHeight = Math.round(r.height * 10) / 10;
+        const icon = button.querySelector(".toolbarbutton-icon");
+        const ir = icon?.getBoundingClientRect();
+        if (ir?.width > 4) metrics.iconSize = Math.round(ir.width * 10) / 10;
+      }
+      const ext = $("uc-left-row3");
+      if (ext) {
+        for (const node of Array.from(ext.children)) {
+          const r = node.getBoundingClientRect();
+          if (r.width < 4) continue;
+          if (!metrics.extensions.length) {
+            metrics.extButtonSize = Math.round(r.width * 10) / 10;
+            const ir = node.querySelector(".toolbarbutton-icon")?.getBoundingClientRect();
+            if (ir?.width > 4) metrics.extIconSize = Math.round(ir.width * 10) / 10;
+          }
+          const inner = node.matches?.("toolbarbutton") ? node : node.querySelector("toolbarbutton") || node;
+          metrics.extensions.push({
+            id: node.id,
+            label: String(inner.getAttribute?.("label") || inner.getAttribute?.("tooltiptext") || node.id),
+            icon: readToolbarActionIcon(inner) || readToolbarActionIcon(node),
+          });
+          if (metrics.extensions.length >= 24) break;
+        }
+      }
+      const box = doc.querySelector("#uc-left-row1 .titlebar-buttonbox-container");
+      if (box) {
+        metrics.lightsMarginEnd = num(win.getComputedStyle(box).marginInlineEnd, 4);
+        const buttons = Array.from(box.querySelectorAll(".titlebar-button")).filter(
+          (b) => b.getBoundingClientRect().width > 0
+        );
+        buttons.sort((a, b) => a.getBoundingClientRect().left - b.getBoundingClientRect().left);
+        for (const b of buttons) {
+          const r = b.getBoundingClientRect();
+          const cs = win.getComputedStyle(b);
+          const icon = b.querySelector(".toolbarbutton-icon");
+          metrics.lights.push({
+            kind: /close/.test(b.className) ? "close" : /min/.test(b.className) ? "min" : "max",
+            width: Math.round(r.width * 10) / 10,
+            height: Math.round(r.height * 10) / 10,
+            image: cs.backgroundImage !== "none" ? cs.backgroundImage : "",
+            icon: icon ? normalizeToolbarIcon(win.getComputedStyle(icon).listStyleImage) : "",
+          });
+        }
+      }
+      const urlBg = doc.querySelector("#urlbar .urlbar-background");
+      if (urlBg) {
+        const cs = win.getComputedStyle(urlBg);
+        const input = $("urlbar-input");
+        const ics = input ? win.getComputedStyle(input) : null;
+        metrics.urlbar = {
+          background: cs.backgroundColor,
+          radius: cs.borderRadius,
+          border: cs.border,
+          fontSize: num(ics?.fontSize, 11),
+          color: ics?.color || metrics.chromeForeground,
+          trustIcon: normalizeToolbarIcon(win.getComputedStyle($("trust-icon") || urlBg).listStyleImage),
+          starIcon: normalizeToolbarIcon(win.getComputedStyle($("star-button") || urlBg).listStyleImage),
+        };
+      }
+      if (sidebarBox) {
+        const cs = win.getComputedStyle(sidebarBox);
+        metrics.sidebarPadLeft = num(cs.paddingLeft, 0);
+        metrics.maxWidth = num(cs.maxWidth, 0);
+      }
+      const splitter = $("sidebar-splitter");
+      const sw = splitter?.getBoundingClientRect?.().width || 0;
+      if (sw > 0) metrics.splitterWidth = Math.round(sw * 10) / 10;
+    } catch (error) {
+      log("read preview metrics", error);
+    }
     return {
       width: measuredWidth || CFG.defaultWidth,
       background: background || "#1a1a1a",
       foreground: foreground || "#f9f9fa",
       border: border || "rgba(255,255,255,.12)",
+      metrics,
     };
+  }
+
+  /** 设置页拖动预览分隔条后，把侧栏宽度应用到所有窗口（与原生分隔条拖动效果相同）。 */
+  function applySidebarWidth(width) {
+    const w = Math.round(Number(width));
+    if (!Number.isFinite(w) || w < 120 || w > 2000) return;
+    const windows = ServicesApi?.wm?.getEnumerator("navigator:browser");
+    while (windows?.hasMoreElements()) {
+      const w2 = windows.getNext();
+      const box = w2?.document?.getElementById("sidebar-box");
+      if (!box) continue;
+      box.style.width = `${w}px`;
+      try {
+        if (w2.SidebarController?._state) w2.SidebarController._state.panelWidth = w;
+      } catch (_) {}
+    }
   }
 
   /**
@@ -2542,9 +2643,11 @@
 
     win.FlarefoxSettings = Object.freeze({
       async read() {
-        const palette = readFirefoxThemePalette();
+        const P = loadAppearancePalette();
+        const appearanceTheme = readFirefoxThemeSource();
         const appearance = readFlarefoxAppearance();
-        const appearanceDefaults = buildDefaultFlarefoxAppearance(palette);
+        const appearanceDefaults = buildDefaultFlarefoxAppearance();
+        const appearanceThemeDefaults = P?.buildThemeDefaults?.(appearanceTheme) || {};
         const Discard = loadFlarefoxModule(DISCARD_MODULE_URL);
         const History = loadFlarefoxModule(HISTORY_MODULE_URL);
         const Tabs = loadFlarefoxModule(TABS_MODULE_URL);
@@ -2556,6 +2659,8 @@
           preview: readToolbarPreview(),
           appearance,
           appearanceDefaults,
+          appearanceTheme,
+          appearanceThemeDefaults,
           appearanceError: "",
           discard: Discard?.readDiscardSettings() || null,
           discardDefaults: Discard?.DISCARD_DEFAULTS || null,
@@ -2563,6 +2668,13 @@
           historyDefaults: History?.HISTORY_DEFAULTS || null,
           tabs: Tabs?.readTabsSettings() || null,
           tabsDefaults: Tabs?.TABS_DEFAULTS || null,
+          sidebarPanels: (() => {
+            try {
+              return loadFlarefoxModule(PANELS_MODULE_URL)?.listPanels(win, IS_ZH) || [];
+            } catch (_) {
+              return [];
+            }
+          })(),
           sync: (() => {
             const Sync = loadFlarefoxModule(SYNC_MODULE_URL);
             if (!Sync) return null;
@@ -2574,10 +2686,11 @@
       },
 
       async apply(payload) {
-        const { row1Ids, row2Ids, appearance, discard, history, tabs, sync } = JSON.parse(
-          String(payload || "{}")
-        );
-        saveToolbarRows(row1Ids, row2Ids);
+        const { toolbarRows, row1Ids, row2Ids, appearance, discard, history, tabs, sync, sidebarWidth } =
+          JSON.parse(String(payload || "{}"));
+        if (Array.isArray(toolbarRows)) saveToolbarRows(toolbarRows);
+        else if (Array.isArray(row1Ids)) saveToolbarRows([row1Ids, row2Ids || []]);
+        if (sidebarWidth) applySidebarWidth(sidebarWidth);
         if (sync && typeof sync.enabled === "boolean") {
           loadFlarefoxModule(SYNC_MODULE_URL)?.setSyncEnabled(sync.enabled);
         }
@@ -3126,6 +3239,33 @@
     /* v0.5: native bar is mounted, not parked */
   }
 
+  /** 第三行起的按钮行（#uc-left-quick-actions-3 …），返回按顺序排列的行节点。 */
+  function getExtraButtonRows() {
+    return Array.from(doc.querySelectorAll("#uc-left-host > .uc-left-quick-row.uc-left-extra-row"));
+  }
+
+  /**
+   * 确保第三行起正好有 count 个按钮行：缺的创建（插在第二行 / 上一行后面），
+   * 多的把按钮移到隐藏区后删除。
+   */
+  function ensureExtraButtonRows(host, quickRow, hiddenActions, count) {
+    const rows = getExtraButtonRows();
+    for (const row of rows.slice(Math.max(0, count))) {
+      for (const node of Array.from(row.children)) move(hiddenActions, node);
+      row.remove();
+    }
+    const kept = rows.slice(0, Math.max(0, count));
+    let prev = kept[kept.length - 1] || quickRow;
+    for (let i = kept.length; i < count; i++) {
+      const row = makeBox(`uc-left-quick-actions-${i + 3}`, true);
+      row.classList.add("uc-left-quick-row", "uc-left-extra-row");
+      host.insertBefore(row, prev.nextSibling);
+      kept.push(row);
+      prev = row;
+    }
+    return kept;
+  }
+
   function ensureRows() {
     const nav = $("nav-bar");
     if (!nav) return false;
@@ -3154,6 +3294,7 @@
       quickRow = makeBox("uc-left-quick-actions", true);
       host.appendChild(quickRow);
     }
+    quickRow.classList.add("uc-left-quick-row");
     if (!row2) {
       row2 = makeBox("uc-left-row2", true);
       host.appendChild(row2);
@@ -3194,13 +3335,15 @@
       }
     }
 
-    // 3) 其余原生按钮按双行配置自由排列。
-    const toolbarRows = readToolbarRows();
-    const configuredIds = new Set([...toolbarRows.row1, ...toolbarRows.row2]);
+    // 3) 其余原生按钮按多行配置自由排列。第三行起的按钮行按需创建 / 移除，紧跟在第二行后面。
+    const rowList = toolbarRowList(readToolbarRows());
+    const configuredIds = new Set(rowList.flat());
+    const buttonRows = ensureExtraButtonRows(host, quickRow, hiddenActions, rowList.length - 2);
+    buttonRows.unshift(row1, quickRow);
     ensureQuickActionsPlaced(
       [...configuredIds].filter((id) => !DEFAULT_ROW1_ACTION_IDS.includes(id))
     );
-    for (const row of [row1, quickRow]) {
+    for (const row of buttonRows) {
       for (const node of Array.from(row.children)) {
         if (node === lights) continue;
         if (!configuredIds.has(node.id || "")) move(hiddenActions, node);
@@ -3220,8 +3363,7 @@
         }
       }
     };
-    placeConfiguredRow(row1, toolbarRows.row1);
-    placeConfiguredRow(quickRow, toolbarRows.row2);
+    rowList.forEach((ids, index) => placeConfiguredRow(buttonRows[index], ids));
 
     ensureSettingsMenu();
 
@@ -3283,8 +3425,8 @@
     const id = Tabs.SIDEBAR_COMMAND_ID;
     if (!controller.sidebars.has(id)) {
       controller.sidebars.set(id, {
-        title: IS_ZH ? "标签页" : "Flarefox Tabs",
-        label: IS_ZH ? "标签页" : "Flarefox Tabs",
+        title: "flarefox-sidebar",
+        label: "flarefox-sidebar",
         url: Tabs.SIDEBAR_URL,
         iconUrl: LOGO_URL,
         name: "flarefoxtabs",
@@ -3315,10 +3457,33 @@
       }
     };
 
+    // 已加进 Flarefox 侧栏顶栏的其他侧栏（历史、同步的标签页、扩展侧栏…）：在顶栏面板里打开
+    const Panels = loadFlarefoxModule(PANELS_MODULE_URL);
+    const embeddedKey = (commandID) => {
+      if (!Panels || !commandID || commandID === FLARE_ID || commandID === BM_ID) return "";
+      try {
+        const key = Panels.keyForCommand(win, commandID);
+        if (!key) return "";
+        const shown = Panels.visibleTopPanels(Tabs.readTabsSettings().topPanels, [key]);
+        return shown.includes(key) ? key : "";
+      } catch (_) {
+        return "";
+      }
+    };
+
     const origToggle = SC.toggle;
     SC.toggle = function (commandID, ...rest) {
       if (active() && !win.CustomizationHandler?.isCustomizing?.()) {
         const flareShown = this.isOpen && this.currentID === FLARE_ID;
+        const key = embeddedKey(commandID);
+        if (key) {
+          if (flareShown && Bm.getPanel(win) === key) {
+            Bm.setPanel(win, "tabs");
+            return Promise.resolve();
+          }
+          Bm.setPanel(win, key);
+          return flareShown ? Promise.resolve() : this.show(FLARE_ID);
+        }
         if (commandID === BM_ID) {
           if (flareShown && Bm.getPanel(win) === "bookmarks") {
             Bm.setPanel(win, "tabs");
@@ -3340,8 +3505,136 @@
         Bm.setPanel(win, "bookmarks");
         return origShowImpl.call(this, FLARE_ID, ...rest);
       }
+      const key = active() ? embeddedKey(commandID) : "";
+      if (key) {
+        Bm.setPanel(win, key);
+        return origShowImpl.call(this, FLARE_ID, ...rest);
+      }
       return origShowImpl.call(this, commandID, ...rest);
     };
+  }
+
+  /* ---------- Flarefox 自己的按钮：其他侧栏 / 菜单栏 / 新建容器标签页 ----------
+   * 按钮由 FlarefoxWidgets.sys.mjs 注册（进程级），点击时调用本窗口的 window.FlarefoxActions。
+   */
+  function bindFlarefoxWidgets() {
+    const W = loadFlarefoxModule(WIDGETS_MODULE_URL);
+    if (!W) return;
+    win.FlarefoxActions = Object.freeze({
+      sidebars: openSidebarsMenu,
+      menubar: openClassicMenubar,
+      containers: openContainerMenu,
+    });
+    W.ensureWidgets(win.CustomizableUI, IS_ZH);
+  }
+
+  /** 取得（必要时创建）挂在 #mainPopupSet 下的弹出菜单。 */
+  function getActionPopup(id, onShowing) {
+    let popup = $(id);
+    if (!popup) {
+      popup = doc.createXULElement("menupopup");
+      popup.id = id;
+      popup.addEventListener("popupshowing", (event) => {
+        if (event.target === popup) onShowing(popup, event);
+      });
+      ($("mainPopupSet") || doc.documentElement).appendChild(popup);
+    }
+    return popup;
+  }
+
+  /** 其他侧栏：列出原生“查看 → 侧栏”菜单里的全部侧栏（含扩展侧栏），Flarefox 标签页排第一。 */
+  function openSidebarsMenu(anchor) {
+    getActionPopup("flarefox-sidebars-popup", fillSidebarsMenu).openPopup(anchor, "after_start");
+  }
+
+  function fillSidebarsMenu(popup) {
+    popup.replaceChildren();
+    const SC = win.SidebarController;
+    if (!SC?.sidebars) return;
+    const Tabs = loadFlarefoxModule(TABS_MODULE_URL);
+    const Bm = loadFlarefoxModule(BOOKMARKS_MODULE_URL);
+    const flareId = Tabs?.SIDEBAR_COMMAND_ID || "";
+    const current = SC.isOpen ? SC.currentID : "";
+    let flarePanel = "";
+    try {
+      flarePanel = current && current === flareId ? Bm?.getPanel?.(win) || "tabs" : "";
+    } catch (_) {}
+
+    const entries = [];
+    for (const [id, def] of SC.sidebars) {
+      const menu = def?.menuId ? $(def.menuId) : null;
+      if (id === flareId) {
+        entries.unshift({ id, label: "flarefox-sidebar", checked: flarePanel === "tabs" });
+        continue;
+      }
+      // 只列原生菜单里可见的侧栏（隐藏的实验功能不列）
+      if (!menu || menu.hidden) continue;
+      const key = loadFlarefoxModule(PANELS_MODULE_URL)?.keyForCommand?.(win, id) || "";
+      const checked =
+        current === id ||
+        (id === "viewBookmarksSidebar" && flarePanel === "bookmarks") ||
+        (Boolean(key) && flarePanel === key);
+      entries.push({ id, label: menu.getAttribute("label") || def.title || id, checked });
+    }
+
+    for (const entry of entries) {
+      const item = doc.createXULElement("menuitem");
+      item.setAttribute("type", "checkbox");
+      item.setAttribute("label", entry.label);
+      if (entry.checked) item.setAttribute("checked", "true");
+      item.addEventListener("command", () => {
+        try {
+          if (entry.id === flareId) {
+            Bm?.setPanel?.(win, "tabs");
+            if (!(SC.isOpen && SC.currentID === flareId)) SC.show(flareId);
+          } else {
+            // 历史 / 书签会经过 Flarefox 的接管（历史页、书签面板），其余是原生侧栏
+            SC.show(entry.id);
+          }
+        } catch (error) {
+          logAlways("open sidebar failed", entry.id, error);
+        }
+      });
+      if (entry.id === flareId && entries.length > 1) {
+        popup.append(item, doc.createXULElement("menuseparator"));
+      } else {
+        popup.append(item);
+      }
+    }
+  }
+
+  /**
+   * 经典菜单栏：让原生菜单栏临时浮在按钮下方并展开第一个菜单（保留左右键切换菜单、子菜单等原生行为），
+   * 所有菜单关闭后再隐藏（样式见 userChrome.css 的 [uc-menubar-open]）。
+   */
+  function openClassicMenubar(anchor) {
+    const bar = $("toolbar-menubar");
+    const menubar = $("main-menubar");
+    if (!bar || !menubar) return;
+    const r = anchor.getBoundingClientRect();
+    root.style.setProperty("--uc-menubar-x", `${Math.round(r.left)}px`);
+    root.style.setProperty("--uc-menubar-y", `${Math.round(r.bottom + 2)}px`);
+    root.setAttribute("uc-menubar-open", "true");
+    if (!menubar.__ucMenubarBound) {
+      menubar.__ucMenubarBound = true;
+      const maybeHide = () =>
+        win.setTimeout(() => {
+          const anyOpen = Array.from(menubar.children).some((menu) => menu.open);
+          if (!anyOpen) root.removeAttribute("uc-menubar-open");
+        }, 150);
+      menubar.addEventListener("popuphidden", maybeHide);
+      menubar.addEventListener("DOMMenuBarInactive", maybeHide);
+    }
+    bar.getBoundingClientRect(); // 先让菜单栏完成布局，菜单才能定位在它下面
+    const first = menubar.querySelector(":scope > menu:not([hidden])");
+    if (first) first.open = true;
+  }
+
+  /** 新建容器标签页：直接用 Firefox 自己的容器菜单（与长按新建标签按钮相同）。 */
+  function openContainerMenu(anchor) {
+    getActionPopup("flarefox-container-popup", (popup, event) => {
+      win.createUserContextMenu?.(event, { showDefaultTab: true, containerSource: "flarefox" });
+    }).openPopup(anchor, "after_start");
   }
 
   /** 根据设置打开首选侧栏：优先原生特权树形侧栏，关闭时回退到 Sidebery。 */
@@ -3463,6 +3756,8 @@
   const SYNC_MODULE_URL = "chrome://flarefox/content/modules/FlarefoxSync.sys.mjs";
   const BOOKMARKS_MODULE_URL = "chrome://flarefox/content/modules/FlarefoxBookmarks.sys.mjs";
   const POWER_MODULE_URL = "chrome://flarefox/content/modules/FlarefoxPower.sys.mjs";
+  const WIDGETS_MODULE_URL = "chrome://flarefox/content/modules/FlarefoxWidgets.sys.mjs";
+  const PANELS_MODULE_URL = "chrome://flarefox/content/modules/FlarefoxPanels.sys.mjs";
   const SIDEBERY_MARK_RULE = {
     selector: '.Tab[data-discarded="true"] .title::before',
     cssVar: "content",
@@ -3859,6 +4154,7 @@
       migrateLegacyPrefs();
       Power?.syncRuntimePrefs();
       captureCurrentFirefoxThemeColors();
+      bindFlarefoxWidgets();
       applyFlarefoxAppearance();
       layout("boot");
       watchSidebar();
@@ -3869,7 +4165,7 @@
       ensurePreferredSidebar();
       bindThemeSync();
       root.setAttribute("uc-left-chrome", "ready");
-      logAlways("ready v0.7.5 (bookmarks panel)");
+      logAlways("ready v0.7.11 (layered global palette)");
     };
 
     if ($("nav-bar")) boot();

@@ -159,12 +159,49 @@ function buildModuleForms(isZh) {
       help: t("作用于侧栏关闭按钮、中键关闭以及 Ctrl+W 等所有关闭方式。", "Applies to sidebar close buttons, middle-click, and Ctrl+W."),
       enabledIf: (d) => d.nativeSidebar,
     },
-    { section: t("外观与交互", "Appearance & interaction") },
+    { section: t("交互", "Interaction") },
     {
       note: t(
         "侧栏字号、行高、间距、缩进、图标大小与主题配色统一在「外观设置」分页精细调节（带实时预览）。",
         "Font size, row height, spacing, indent, icon size and theme colors are fine-tuned under the Appearance tab (with live preview)."
       ),
+    },
+    {
+      key: "middleClickClose",
+      type: "toggle",
+      label: t("鼠标中键点击标签页关闭", "Middle-click tab to close"),
+      enabledIf: (d) => d.nativeSidebar,
+    },
+    {
+      key: "hoverPreview",
+      type: "toggle",
+      label: t("鼠标悬停标签时显示网页预览", "Show a page preview when hovering a tab"),
+      help: t(
+        "在侧栏右侧弹出网页缩略图、完整标题和网址。已休眠的标签显示本次浏览中最后一次截下的预览（只保存在内存里）。",
+        "Shows a thumbnail, the full title and URL next to the sidebar. Unloaded tabs show the last preview taken this session (kept in memory only)."
+      ),
+      enabledIf: (d) => d.nativeSidebar,
+    },
+    {
+      key: "hoverPreviewDelay",
+      type: "number",
+      label: t("预览出现前的悬停时间（毫秒）", "Hover delay before the preview (ms)"),
+      help: t("100 ~ 3000。预览已经显示时，移到其他标签会立即切换。", "100 – 3000. Once a preview is open, moving to another tab switches immediately."),
+      enabledIf: (d) => d.nativeSidebar && d.hoverPreview,
+    },
+  ];
+
+  // 侧栏元素（外观分页，与实时预览联动）
+  const look = [
+    {
+      key: "topPanels",
+      type: "panels",
+      label: t("顶栏面板按钮", "Top bar panel buttons"),
+      help: t(
+        "侧栏顶部那一行的面板按钮：拖动排序，拖到“可添加”或点 － 隐藏。历史、同步的标签页、AI 聊天、密码和扩展侧栏会直接在 Flarefox 侧栏里打开，顶栏一直保留；从菜单或快捷键打开已加进顶栏的侧栏时也一样。标签页始终显示。",
+        "Panel buttons in the row at the top of the sidebar: drag to reorder, drag to “Available” or click − to hide. History, synced tabs, AI chatbot, passwords and extension sidebars open inside the Flarefox sidebar, so the top bar stays; opening one of them from a menu or shortcut does the same. Tabs are always shown."
+      ),
+      enabledIf: (d) => d.nativeSidebar,
     },
     {
       key: "maxDepth",
@@ -188,12 +225,6 @@ function buildModuleForms(isZh) {
         ["active", t("当前标签及悬停时显示", "Active tab & hover")],
         ["always", t("始终显示", "Always")],
       ],
-      enabledIf: (d) => d.nativeSidebar,
-    },
-    {
-      key: "middleClickClose",
-      type: "toggle",
-      label: t("鼠标中键点击标签页关闭", "Middle-click tab to close"),
       enabledIf: (d) => d.nativeSidebar,
     },
     {
@@ -289,7 +320,7 @@ function buildModuleForms(isZh) {
     { action: "sync-prefs", label: t("打开 Firefox 同步设置", "Open Firefox Sync settings") },
   ];
 
-  return { discard, history, tabs, layout, sync };
+  return { discard, history, tabs, layout, look, sync };
 }
 
 /** Render a form into `container`. `draft` is mutated through onChange(key, value). */
@@ -437,6 +468,14 @@ function renderModuleForm(container, schema, draft, onChange, onAction) {
       input.disabled = disabled;
       input.addEventListener("input", () => onChange(f.key, input.value));
       controls.append(input);
+    } else if (f.type === "panels") {
+      row.classList.add("-wide");
+      if (typeof window.flarefoxRenderPanelChoices === "function") {
+        window.flarefoxRenderPanelChoices(controls, draft[f.key], (v) => onChange(f.key, v, true), {
+          isZh: document.documentElement.lang !== "en",
+          disabled,
+        });
+      }
     } else if (f.type === "textarea") {
       row.classList.add("-wide");
       const ta = document.createElement("textarea");

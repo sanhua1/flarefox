@@ -1,0 +1,12 @@
+/* 仅预览用的极少量补充（不改变任何真实侧栏样式）。 */
+
+/* 预览里禁止文本被选中拖走，且外框由设置页绘制 */
+html,
+body {
+  overflow: hidden;
+}
+
+/* 预览中的按钮不是真的按钮：保持指针为默认 */
+.sidebar-root button {
+  cursor: default;
+}

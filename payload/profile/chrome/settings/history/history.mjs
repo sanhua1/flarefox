@@ -46,6 +46,18 @@ const S = IS_ZH
       confirmSite: (d, n) => `确定删除站点 ${d} 的全部历史记录吗？共 ${n} 个网址，此操作不可撤销。`,
       confirmUrls: (n) => `确定删除这 ${n} 个网址的全部访问记录（不限于当前范围）吗？`,
       hotkeys: "快捷键：/ 搜索 · ← → 翻页 · Esc 清除 · Delete 删除所选",
+      closed: "最近关闭",
+      closedHint: "最近关闭的标签页和窗口（来自 Firefox 会话记录，可以恢复）",
+      closedTabs: "标签页",
+      closedWindows: "窗口",
+      restore: "恢复",
+      restoreAllTabs: "全部恢复",
+      forget: "从列表中移除",
+      noClosed: "没有最近关闭的标签页或窗口",
+      windowTabs: (n) => `${n} 个标签页`,
+      closedCount: (t, w) => `${t} 个标签页 · ${w} 个窗口`,
+      showTabs: "展开 / 收起标签页列表",
+      clickRestores: "单击恢复（Ctrl / 中键：在新标签页打开该网址）",
     }
   : {
       title: "History",
@@ -82,6 +94,18 @@ const S = IS_ZH
       confirmSite: (d, n) => `Delete all history of ${d} (${n} URLs)? This cannot be undone.`,
       confirmUrls: (n) => `Delete all visits of these ${n} URLs (not only in this range)?`,
       hotkeys: "Keys: / search · ← → page · Esc clear · Delete remove selected",
+      closed: "Recently closed",
+      closedHint: "Recently closed tabs and windows (from the Firefox session; restorable)",
+      closedTabs: "Tabs",
+      closedWindows: "Windows",
+      restore: "Restore",
+      restoreAllTabs: "Restore all",
+      forget: "Remove from list",
+      noClosed: "No recently closed tabs or windows",
+      windowTabs: (n) => `${n} tab${n === 1 ? "" : "s"}`,
+      closedCount: (t, w) => `${t} tabs · ${w} windows`,
+      showTabs: "Show / hide tabs",
+      clickRestores: "Click to restore (Ctrl / middle click: open the URL in a new tab)",
     };
 
 const VIEWS = ["day", "week", "month"];
@@ -107,6 +131,7 @@ const fmtDayFull = new Intl.DateTimeFormat(lang, {
 });
 const fmtMonth = new Intl.DateTimeFormat(lang, { year: "numeric", month: "long" });
 const fmtTime = new Intl.DateTimeFormat(lang, { hour: "2-digit", minute: "2-digit", hour12: false });
+const fmtShortDate = new Intl.DateTimeFormat(lang, { month: "numeric", day: "numeric" });
 const fmtWd = new Intl.DateTimeFormat(lang, { weekday: "narrow" });
 const WEEKDAYS = (() => {
   const s = H.startOfWeek(Date.now(), firstDay);
@@ -119,6 +144,20 @@ function safeDecode(url) {
   } catch (_) {
     return url;
   }
+}
+
+function domainOf(url) {
+  try {
+    return new URL(url).host.replace(/^www\./, "");
+  } catch (_) {
+    return "";
+  }
+}
+
+function closedWhen(ms) {
+  const d = new Date(ms);
+  const sameDay = d.toDateString() === new Date().toDateString();
+  return sameDay ? fmtTime.format(ms) : `${fmtShortDate.format(ms)} ${fmtTime.format(ms)}`;
 }
 
 function letterOf(domain) {
@@ -154,6 +193,9 @@ class ZfHistoryApp extends LitElement {
     sel: { state: true },
     months: { state: true },
     globalResults: { state: true },
+    closedMode: { state: true },
+    closedData: { state: true },
+    openWindows: { state: true },
   };
 
   constructor() {
@@ -175,6 +217,10 @@ class ZfHistoryApp extends LitElement {
     this.sel = new Map();
     this.months = {};
     this.globalResults = [];
+    this.closedMode = false;
+    this.closedData = { tabs: [], windows: [] };
+    this.openWindows = new Set();
+    this._closedObserver = { observe: () => this.closedMode && this._loadClosed() };
     this._loadSeq = 0;
     this._lastChecked = null;
     this._onKeydown = this._onKeydown.bind(this);
@@ -196,7 +242,11 @@ class ZfHistoryApp extends LitElement {
       ["page-visited", "page-removed", "history-cleared", "page-title-changed"],
       this._onPlaces
     );
+    Services.obs.addObserver(this._closedObserver, Data.CLOSED_TOPIC);
     window.addEventListener("unload", () => {
+      try {
+        Services.obs.removeObserver(this._closedObserver, Data.CLOSED_TOPIC);
+      } catch (_) {}
       PlacesObservers.removeListener(
         ["page-visited", "page-removed", "history-cleared", "page-title-changed"],
         this._onPlaces
@@ -226,6 +276,7 @@ class ZfHistoryApp extends LitElement {
     const p = new URLSearchParams(location.hash.slice(1));
     const v = p.get("view");
     if (v && VIEWS.includes(v)) this.view = v;
+    if (v === "closed") this._setClosedMode(true);
     const q = p.get("q");
     if (q) this.query = q;
     const site = p.get("site");
@@ -337,7 +388,42 @@ class ZfHistoryApp extends LitElement {
   }
 
   // ---------------------------------------------------------------- navigation
+  _setClosedMode(on) {
+    this.closedMode = on;
+    if (on) this._loadClosed();
+    this.querySelector(".main")?.scrollTo({ top: 0 });
+  }
+  _loadClosed() {
+    this.closedData = Data.getRecentlyClosed();
+  }
+  _restoreClosed(item) {
+    Data.restoreClosed(item.closedId, window.browsingContext.topChromeWindow);
+    this._loadClosed();
+  }
+  _restoreAllClosedTabs(list) {
+    const win = window.browsingContext.topChromeWindow;
+    // 从最早关闭的开始恢复，标签顺序与关闭前一致
+    for (const t of [...list].reverse()) Data.restoreClosed(t.closedId, win);
+    this._loadClosed();
+  }
+  _forgetClosed(item) {
+    Data.forgetClosed(item);
+    this._loadClosed();
+  }
+  _toggleWindowTabs(id) {
+    const next = new Set(this.openWindows);
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    this.openWindows = next;
+  }
+  _onClosedTabClick(e, t) {
+    e.preventDefault();
+    if (e.button === 0 && !e.ctrlKey && !e.metaKey && !e.shiftKey) this._restoreClosed(t);
+    else this._onLinkClick(e, t.url);
+  }
+
   _setView(v) {
+    this.closedMode = false;
     if (this.globalSearch) this.scope = "range";
     this.view = v;
     this.calAnchor = H.startOfMonth(this.anchor);
@@ -348,10 +434,12 @@ class ZfHistoryApp extends LitElement {
     this.querySelector(".main")?.scrollTo({ top: 0 });
   }
   _goToday() {
+    this.closedMode = false;
     this.anchor = Date.now();
     this.calAnchor = H.startOfMonth(Date.now());
   }
   _pickDay(t) {
+    this.closedMode = false;
     if (this.globalSearch) this.scope = "range";
     this.anchor = t;
     this.view = "day";
@@ -480,8 +568,8 @@ class ZfHistoryApp extends LitElement {
     if (e.key === "/") {
       e.preventDefault();
       this.querySelector(".search input")?.focus();
-    } else if (e.key === "ArrowLeft") this._shift(-1);
-    else if (e.key === "ArrowRight") this._shift(1);
+    } else if (e.key === "ArrowLeft" && !this.closedMode) this._shift(-1);
+    else if (e.key === "ArrowRight" && !this.closedMode) this._shift(1);
     else if (e.key === "Escape") {
       if (this.sel.size) this._clearSel();
       else if (this.siteFilter) this.siteFilter = "";
@@ -504,7 +592,12 @@ class ZfHistoryApp extends LitElement {
   // ---------------------------------------------------------------- render
   render() {
     const c = this._compute();
-    return html`<div class="HistoryPage" data-view=${this.view} data-has-sel=${this.sel.size > 0}>
+    return html`<div
+      class="HistoryPage"
+      data-view=${this.view}
+      data-closed=${this.closedMode}
+      data-has-sel=${this.sel.size > 0}
+    >
       ${this._renderTop()}
       <div class="body">${this._renderSide(c)} ${this._renderMain(c)}</div>
     </div>`;
@@ -516,12 +609,20 @@ class ZfHistoryApp extends LitElement {
       <div class="views">
         ${VIEWS.map(
           (v) => html`<button
-            data-active=${this.view === v && !this.globalSearch}
+            data-active=${this.view === v && !this.globalSearch && !this.closedMode}
             @click=${() => this._setView(v)}
           >
             ${S[v]}
           </button>`
         )}
+        <button
+          class="closed-btn"
+          data-active=${this.closedMode}
+          title=${S.closedHint}
+          @click=${() => this._setClosedMode(true)}
+        >
+          ${S.closed}
+        </button>
       </div>
       <div class="nav">
         <button class="icon" title=${S.prev} @click=${() => this._shift(-1)}>‹</button>
@@ -616,7 +717,84 @@ class ZfHistoryApp extends LitElement {
     </aside>`;
   }
 
+  _renderClosed() {
+    const terms = this.query.toLowerCase().split(/\s+/).filter(Boolean);
+    const match = (text) => terms.every((t) => text.toLowerCase().includes(t));
+    const tabs = this.closedData.tabs.filter((t) => match(`${t.title}\n${t.url}`));
+    const wins = this.closedData.windows.filter((w) =>
+      match([w.title, ...w.tabs.map((x) => `${x.title}\n${x.url}`)].join("\n"))
+    );
+    const empty = !tabs.length && !wins.length;
+    const link = (t, onClick, title = t.title) => html`<a
+      class="title"
+      href=${t.url}
+      title=${`${t.title}\n${safeDecode(t.url)}`}
+      @click=${onClick}
+      @auxclick=${(e) => this._onLinkClick(e, t.url)}
+      >${title || safeDecode(t.url)}</a
+    >`;
+    const acts = (item) => html`<div class="acts closed-acts">
+      <button class="restore" @click=${() => this._restoreClosed(item)}>${S.restore}</button>
+      <button title=${S.forget} @click=${() => this._forgetClosed(item)}>
+        <svg><use href="#icon_trash"></use></svg>
+      </button>
+    </div>`;
+
+    return html`<main class="main closed-view">
+      <div class="toolbar">
+        <div class="summary">${S.closedCount(tabs.length, wins.length)}</div>
+        ${tabs.length > 1
+          ? html`<button @click=${() => this._restoreAllClosedTabs(tabs)}>${S.restoreAllTabs}</button>`
+          : nothing}
+      </div>
+      ${empty ? html`<div class="empty">${this.hasQuery ? S.emptySearch : S.noClosed}</div>` : nothing}
+      ${wins.length
+        ? html`<section class="group">
+            <h3 class="group-title">${S.closedWindows}</h3>
+            ${wins.map((w) => {
+              const open = this.openWindows.has(w.closedId);
+              const first = w.tabs[0] || { url: "" };
+              return html`<div class="row closed-row">
+                  <div class="time">${closedWhen(w.closedAt)}</div>
+                  ${fav(first.url, domainOf(first.url))}
+                  <button class="title win-toggle" title=${S.showTabs} @click=${() => this._toggleWindowTabs(w.closedId)}>
+                    <span class="caret">${open ? "▾" : "▸"}</span>${w.title}
+                    <span class="sub">${S.windowTabs(w.tabs.length)}</span>
+                  </button>
+                  ${acts(w)}
+                </div>
+                ${open
+                  ? w.tabs.map(
+                      (t) => html`<div class="row closed-row sub-row">
+                        <div class="time"></div>
+                        ${fav(t.url, domainOf(t.url))}
+                        ${link(t, (e) => this._onLinkClick(e, t.url))}
+                        <div class="domain">${domainOf(t.url)}</div>
+                      </div>`
+                    )
+                  : nothing}`;
+            })}
+          </section>`
+        : nothing}
+      ${tabs.length
+        ? html`<section class="group">
+            <h3 class="group-title">${S.closedTabs}</h3>
+            ${tabs.map(
+              (t) => html`<div class="row closed-row" title=${S.clickRestores}>
+                <div class="time">${closedWhen(t.closedAt)}</div>
+                ${fav(t.url, domainOf(t.url))}
+                ${link(t, (e) => this._onClosedTabClick(e, t))}
+                <div class="domain">${domainOf(t.url)}</div>
+                ${acts(t)}
+              </div>`
+            )}
+          </section>`
+        : nothing}
+    </main>`;
+  }
+
   _renderMain(c) {
+    if (this.closedMode) return this._renderClosed();
     const showMonth = this.view === "month" && !this.globalSearch && !this.hasQuery;
     let content;
     if (this.loading) content = html`<div class="loading">${S.loading}</div>`;

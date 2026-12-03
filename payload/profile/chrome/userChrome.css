@@ -365,7 +365,7 @@
 }
 
 /* 第二行与第一行共用相同按钮槽位，按钮归属由配置决定。 */
-:root:not([customizing], [chromehidden], [uc-window-popup]) #uc-left-quick-actions {
+:root:not([customizing], [chromehidden], [uc-window-popup]) :is(#uc-left-quick-actions, .uc-left-quick-row) {
   order: 2 !important;
   min-height: var(--uc-row1-height) !important;
   height: var(--uc-row1-height) !important;
@@ -376,7 +376,7 @@
   -moz-window-dragging: drag !important;
 }
 
-:root:not([customizing], [chromehidden], [uc-window-popup]) :is(#uc-left-row1, #uc-left-quick-actions) > toolbaritem {
+:root:not([customizing], [chromehidden], [uc-window-popup]) :is(#uc-left-row1, #uc-left-quick-actions, .uc-left-quick-row) > toolbaritem {
   box-sizing: border-box !important;
   flex: 0 0 auto !important;
   width: auto !important;
@@ -394,8 +394,8 @@
  * 所有单按钮型 CUI 控件共用外层状态背景。组合 toolbaritem 中的每个
  * 子按钮也独立占一个槽位，后续增加原生控件时无需补专属 hover 规则。
  */
-:root:not([customizing], [chromehidden], [uc-window-popup]) :is(#uc-left-row1, #uc-left-quick-actions) > toolbarbutton,
-:root:not([customizing], [chromehidden], [uc-window-popup]) :is(#uc-left-row1, #uc-left-quick-actions) > toolbaritem > toolbarbutton {
+:root:not([customizing], [chromehidden], [uc-window-popup]) :is(#uc-left-row1, #uc-left-quick-actions, .uc-left-quick-row) > toolbarbutton,
+:root:not([customizing], [chromehidden], [uc-window-popup]) :is(#uc-left-row1, #uc-left-quick-actions, .uc-left-quick-row) > toolbaritem > toolbarbutton {
   appearance: none !important;
   position: relative !important;
   box-sizing: border-box !important;
@@ -422,25 +422,25 @@
   --toolbarbutton-inner-padding: 0 !important;
 }
 
-:root:not([customizing], [chromehidden], [uc-window-popup]) :is(#uc-left-row1, #uc-left-quick-actions) > toolbarbutton:not([disabled]):hover,
-:root:not([customizing], [chromehidden], [uc-window-popup]) :is(#uc-left-row1, #uc-left-quick-actions) > toolbaritem > toolbarbutton:not([disabled]):hover {
+:root:not([customizing], [chromehidden], [uc-window-popup]) :is(#uc-left-row1, #uc-left-quick-actions, .uc-left-quick-row) > toolbarbutton:not([disabled]):hover,
+:root:not([customizing], [chromehidden], [uc-window-popup]) :is(#uc-left-row1, #uc-left-quick-actions, .uc-left-quick-row) > toolbaritem > toolbarbutton:not([disabled]):hover {
   background-color: var(--toolbarbutton-background-color-hover) !important;
 }
 
-:root:not([customizing], [chromehidden], [uc-window-popup]) :is(#uc-left-row1, #uc-left-quick-actions) > toolbarbutton:not([disabled]):is(:hover:active, [open], [checked]),
-:root:not([customizing], [chromehidden], [uc-window-popup]) :is(#uc-left-row1, #uc-left-quick-actions) > toolbaritem > toolbarbutton:not([disabled]):is(:hover:active, [open], [checked]) {
+:root:not([customizing], [chromehidden], [uc-window-popup]) :is(#uc-left-row1, #uc-left-quick-actions, .uc-left-quick-row) > toolbarbutton:not([disabled]):is(:hover:active, [open], [checked]),
+:root:not([customizing], [chromehidden], [uc-window-popup]) :is(#uc-left-row1, #uc-left-quick-actions, .uc-left-quick-row) > toolbaritem > toolbarbutton:not([disabled]):is(:hover:active, [open], [checked]) {
   background-color: var(--toolbarbutton-background-color-active) !important;
 }
 
-:root:not([customizing], [chromehidden], [uc-window-popup]) :is(#uc-left-row1, #uc-left-quick-actions) > toolbarbutton:focus-visible,
-:root:not([customizing], [chromehidden], [uc-window-popup]) :is(#uc-left-row1, #uc-left-quick-actions) > toolbaritem > toolbarbutton:focus-visible {
+:root:not([customizing], [chromehidden], [uc-window-popup]) :is(#uc-left-row1, #uc-left-quick-actions, .uc-left-quick-row) > toolbarbutton:focus-visible,
+:root:not([customizing], [chromehidden], [uc-window-popup]) :is(#uc-left-row1, #uc-left-quick-actions, .uc-left-quick-row) > toolbaritem > toolbarbutton:focus-visible {
   outline: var(--focus-outline) !important;
   outline-offset: -2px !important;
 }
 
 /* 原生内部节点只负责图标、角标和动画，不再各自绘制状态背景。 */
-:root:not([customizing], [chromehidden], [uc-window-popup]) :is(#uc-left-row1, #uc-left-quick-actions) > toolbarbutton > :is(.toolbarbutton-icon, .toolbarbutton-text, .toolbarbutton-badge-stack),
-:root:not([customizing], [chromehidden], [uc-window-popup]) :is(#uc-left-row1, #uc-left-quick-actions) > toolbaritem > toolbarbutton > :is(.toolbarbutton-icon, .toolbarbutton-text, .toolbarbutton-badge-stack) {
+:root:not([customizing], [chromehidden], [uc-window-popup]) :is(#uc-left-row1, #uc-left-quick-actions, .uc-left-quick-row) > toolbarbutton > :is(.toolbarbutton-icon, .toolbarbutton-text, .toolbarbutton-badge-stack),
+:root:not([customizing], [chromehidden], [uc-window-popup]) :is(#uc-left-row1, #uc-left-quick-actions, .uc-left-quick-row) > toolbaritem > toolbarbutton > :is(.toolbarbutton-icon, .toolbarbutton-text, .toolbarbutton-badge-stack) {
   margin: 0 !important;
   padding: 0 !important;
   border-radius: 0 !important;
@@ -448,10 +448,10 @@
   outline: none !important;
 }
 
-:root:not([customizing], [chromehidden], [uc-window-popup]) :is(#uc-left-row1, #uc-left-quick-actions) > toolbarbutton > .toolbarbutton-icon,
-:root:not([customizing], [chromehidden], [uc-window-popup]) :is(#uc-left-row1, #uc-left-quick-actions) > toolbarbutton > .toolbarbutton-badge-stack .toolbarbutton-icon,
-:root:not([customizing], [chromehidden], [uc-window-popup]) :is(#uc-left-row1, #uc-left-quick-actions) > toolbaritem > toolbarbutton > .toolbarbutton-icon,
-:root:not([customizing], [chromehidden], [uc-window-popup]) :is(#uc-left-row1, #uc-left-quick-actions) > toolbaritem > toolbarbutton > .toolbarbutton-badge-stack .toolbarbutton-icon {
+:root:not([customizing], [chromehidden], [uc-window-popup]) :is(#uc-left-row1, #uc-left-quick-actions, .uc-left-quick-row) > toolbarbutton > .toolbarbutton-icon,
+:root:not([customizing], [chromehidden], [uc-window-popup]) :is(#uc-left-row1, #uc-left-quick-actions, .uc-left-quick-row) > toolbarbutton > .toolbarbutton-badge-stack .toolbarbutton-icon,
+:root:not([customizing], [chromehidden], [uc-window-popup]) :is(#uc-left-row1, #uc-left-quick-actions, .uc-left-quick-row) > toolbaritem > toolbarbutton > .toolbarbutton-icon,
+:root:not([customizing], [chromehidden], [uc-window-popup]) :is(#uc-left-row1, #uc-left-quick-actions, .uc-left-quick-row) > toolbaritem > toolbarbutton > .toolbarbutton-badge-stack .toolbarbutton-icon {
   box-sizing: border-box !important;
   width: var(--uc-quick-icon) !important;
   height: var(--uc-quick-icon) !important;
@@ -463,8 +463,8 @@
   padding: 0 !important;
 }
 
-:root:not([customizing], [chromehidden], [uc-window-popup]) :is(#uc-left-row1, #uc-left-quick-actions) .toolbarbutton-badge-stack,
-:root:not([customizing], [chromehidden], [uc-window-popup]) :is(#uc-left-row1, #uc-left-quick-actions) #downloads-indicator-anchor {
+:root:not([customizing], [chromehidden], [uc-window-popup]) :is(#uc-left-row1, #uc-left-quick-actions, .uc-left-quick-row) .toolbarbutton-badge-stack,
+:root:not([customizing], [chromehidden], [uc-window-popup]) :is(#uc-left-row1, #uc-left-quick-actions, .uc-left-quick-row) #downloads-indicator-anchor {
   overflow: visible !important;
 }
 
@@ -472,8 +472,8 @@
  * Firefox's solid native puzzle. Its circular notch is part of the SVG path,
  * not a mask; explicitly clear inherited clipping while keeping that shape.
  */
-:root:not([customizing], [chromehidden], [uc-window-popup]) :is(#uc-left-row1, #uc-left-quick-actions, #uc-left-row3) > #unified-extensions-button,
-:root:not([customizing], [chromehidden], [uc-window-popup]) :is(#uc-left-row1, #uc-left-quick-actions, #uc-left-row3) > #unified-extensions-button > .toolbarbutton-icon {
+:root:not([customizing], [chromehidden], [uc-window-popup]) :is(#uc-left-row1, #uc-left-quick-actions, .uc-left-quick-row, #uc-left-row3) > #unified-extensions-button,
+:root:not([customizing], [chromehidden], [uc-window-popup]) :is(#uc-left-row1, #uc-left-quick-actions, .uc-left-quick-row, #uc-left-row3) > #unified-extensions-button > .toolbarbutton-icon {
   list-style-image: url("chrome://mozapps/skin/extensions/extensionGeneric.svg") !important;
   clip-path: none !important;
   mask: none !important;
@@ -484,7 +484,7 @@
   fill-opacity: 1 !important;
 }
 
-:root:not([customizing], [chromehidden], [uc-window-popup]) :is(#uc-left-row1, #uc-left-quick-actions) > #unified-extensions-button > .toolbarbutton-icon {
+:root:not([customizing], [chromehidden], [uc-window-popup]) :is(#uc-left-row1, #uc-left-quick-actions, .uc-left-quick-row) > #unified-extensions-button > .toolbarbutton-icon {
   box-sizing: border-box !important;
   width: 16px !important;
   height: 16px !important;
@@ -624,6 +624,11 @@
 :root:not([customizing], [chromehidden], [uc-window-popup]) #uc-left-row2 #urlbar > #urlbar-background {
   background-color: var(--toolbar-field-background-color) !important;
   border-color: var(--toolbar-field-border-color) !important;
+}
+
+:root:not([customizing], [chromehidden], [uc-window-popup]) #uc-left-row2 #urlbar[focused] > #urlbar-background,
+:root:not([customizing], [chromehidden], [uc-window-popup]) #uc-left-row2 #urlbar[open] > #urlbar-background {
+  background-color: var(--uc-search-bg-focus, var(--toolbar-field-background-color)) !important;
 }
 
 :root:not([customizing], [chromehidden], [uc-window-popup]) #uc-left-row2 #urlbar #urlbar-input {
@@ -781,7 +786,7 @@
 :root:not([customizing], [chromehidden], [uc-window-popup]) #uc-left-row2 #page-action-buttons > toolbartabstop { order: 99 !important; }
 
 /* 特殊组合控件也严格占用一个 24×26 槽位。 */
-:root:not([customizing], [chromehidden], [uc-window-popup]) :is(#uc-left-row1, #uc-left-quick-actions) > :is(#PanelUI-button, #stop-reload-button) {
+:root:not([customizing], [chromehidden], [uc-window-popup]) :is(#uc-left-row1, #uc-left-quick-actions, .uc-left-quick-row) > :is(#PanelUI-button, #stop-reload-button) {
   box-sizing: border-box !important;
   flex: 0 0 var(--uc-quick-slot) !important;
   width: var(--uc-quick-slot) !important;
@@ -794,7 +799,7 @@
   padding: 0 !important;
 }
 
-:root:not([customizing], [chromehidden], [uc-window-popup]) :is(#uc-left-row1, #uc-left-quick-actions) > #fxa-toolbar-menu-button {
+:root:not([customizing], [chromehidden], [uc-window-popup]) :is(#uc-left-row1, #uc-left-quick-actions, .uc-left-quick-row) > #fxa-toolbar-menu-button {
   margin-inline-start: 0 !important;
 }
 
@@ -1536,6 +1541,133 @@
 :root:is([chromehidden], [uc-window-popup]) #sidebar-main,
 :root:is([chromehidden], [uc-window-popup]) #sidebar-launcher-splitter {
   display: none !important;
+}
+
+/* ------------------------------------------------------------------------- */
+/* Flarefox 自己的按钮（FlarefoxWidgets.sys.mjs）的图标                         */
+/* ------------------------------------------------------------------------- */
+#flarefox-sidebars-button {
+  list-style-image: url("chrome://browser/skin/sidebar-expanded.svg");
+}
+
+#flarefox-menubar-button {
+  list-style-image: url("chrome://browser/skin/window.svg");
+}
+
+#flarefox-container-button {
+  list-style-image: url("chrome://browser/skin/new-tab.svg");
+}
+
+/* 缩放控件中间的百分比按钮显示文字，不能挤进 24px 槽位 */
+:root:not([customizing], [chromehidden], [uc-window-popup]) :is(#uc-left-row1, #uc-left-quick-actions, .uc-left-quick-row) > #zoom-controls > #zoom-reset-button {
+  flex: 0 0 auto !important;
+  width: auto !important;
+  min-width: var(--uc-quick-slot) !important;
+  max-width: none !important;
+  padding-inline: 3px !important;
+}
+
+:root:not([customizing], [chromehidden], [uc-window-popup]) :is(#uc-left-row1, #uc-left-quick-actions, .uc-left-quick-row) > #zoom-controls > #zoom-reset-button > .toolbarbutton-text {
+  display: flex !important;
+  align-items: center !important;
+  min-height: 0 !important;
+  padding: 0 !important;
+  font-size: 11px !important;
+}
+
+/* 经典菜单栏：点“菜单栏”按钮后浮在按钮下方（LeftChrome openClassicMenubar），菜单全部关闭后隐藏 */
+:root[uc-menubar-open]:not([customizing], [chromehidden], [uc-window-popup]) #toolbar-menubar {
+  visibility: visible !important;
+  position: fixed !important;
+  left: var(--uc-menubar-x, 0) !important;
+  top: var(--uc-menubar-y, 0) !important;
+  z-index: 10001 !important;
+  width: max-content !important;
+  height: auto !important;
+  min-height: 0 !important;
+  max-width: calc(100vw - var(--uc-menubar-x, 0px) - 8px) !important;
+  margin: 0 !important;
+  padding: 2px 4px !important;
+  overflow: visible !important;
+  color: var(--uc-chrome-fg) !important;
+  background: var(--uc-chrome-bg) !important;
+  border: 1px solid var(--uc-chrome-border) !important;
+  border-radius: 6px !important;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3) !important;
+  opacity: 1 !important; /* 原生菜单栏在非活动窗口里半透明，浮层不要 */
+}
+
+:root[uc-menubar-open]:not([customizing], [chromehidden], [uc-window-popup]) #toolbar-menubar > :not(#menubar-items) {
+  display: none !important;
+}
+
+/* ------------------------------------------------------------------------- */
+/* 侧栏标签悬停预览（FlarefoxTabPreview.sys.mjs 创建的 #flarefox-tab-preview）  */
+/* ------------------------------------------------------------------------- */
+#flarefox-tab-preview {
+  appearance: none;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  pointer-events: none;
+  --ffp-bg: var(--panel-background, Menu);
+  --ffp-fg: var(--panel-color, MenuText);
+}
+
+#flarefox-tab-preview .ffp-box {
+  width: 280px;
+  box-sizing: border-box;
+  padding: 0 0 8px;
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--ffp-bg);
+  color: var(--ffp-fg);
+  border: 1px solid var(--panel-border-color, color-mix(in srgb, currentColor 18%, transparent));
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+  font: message-box;
+}
+
+#flarefox-tab-preview .ffp-thumb {
+  width: 280px;
+  height: 140px;
+  background: color-mix(in srgb, currentColor 8%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, currentColor 12%, transparent);
+}
+
+#flarefox-tab-preview .ffp-thumb canvas {
+  display: block;
+  width: 280px;
+  height: 140px;
+}
+
+#flarefox-tab-preview .ffp-thumb.is-loading {
+  background: linear-gradient(90deg, color-mix(in srgb, currentColor 6%, transparent), color-mix(in srgb, currentColor 14%, transparent), color-mix(in srgb, currentColor 6%, transparent));
+}
+
+#flarefox-tab-preview .ffp-title {
+  margin: 8px 10px 0;
+  font-weight: 600;
+  line-height: 1.3;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+#flarefox-tab-preview .ffp-url,
+#flarefox-tab-preview .ffp-meta {
+  margin: 3px 10px 0;
+  font-size: 0.9em;
+  opacity: 0.7;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#flarefox-tab-preview .ffp-meta {
+  opacity: 0.6;
 }
 
 } /* @media not -moz-pref("flarefox.disabled") */

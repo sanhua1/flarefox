@@ -6,6 +6,7 @@
     <title>Flarefox Settings</title>
     <link rel="icon" type="image/svg+xml" href="icons/flarefox.svg" />
     <link rel="stylesheet" href="settings.css" />
+    <script type="module" src="settings-panels.mjs"></script>
     <script src="settings-modules.js" defer></script>
     <script src="settings.js" defer></script>
   </head>
@@ -29,7 +30,6 @@
       </div>
 
       <nav class="settings-tabs" role="tablist" aria-label="Settings">
-        <button type="button" data-settings-tab="quick-actions" role="tab"></button>
         <button type="button" data-settings-tab="appearance" role="tab"></button>
         <button type="button" data-settings-tab="tabs" role="tab"></button>
         <button type="button" data-settings-tab="discard" role="tab"></button>
@@ -37,56 +37,113 @@
         <button type="button" data-settings-tab="sync" role="tab"></button>
       </nav>
 
-      <section class="settings-card toolbar-layout-card" data-settings-view="quick-actions">
-        <div class="preview-heading">
-          <h2 id="preview-title"></h2>
-          <p id="preview-hint" class="status-text"></p>
-        </div>
-        <div class="toolbar-preview-stage">
-          <div id="toolbar-preview" class="toolbar-preview">
-            <div class="toolbar-preview-row" data-drop-zone="row1">
-              <div class="window-controls" aria-hidden="true">
-                <span class="window-control close"></span>
-                <span class="window-control minimize"></span>
-                <span class="window-control maximize"></span>
+      <!-- 外观：左侧是与真实左上角 + 侧栏一模一样的模拟窗口（可拖分隔条改宽度、可交互），右侧是全部外观控件 -->
+      <section class="settings-card studio-card" data-settings-view="appearance">
+        <div class="studio">
+          <div class="studio-preview">
+            <div class="studio-preview-bar">
+              <h2 id="studio-title"></h2>
+              <span id="studio-width" class="width-chip" title=""></span>
+              <button type="button" id="studio-reset-demo" class="ghost-button"></button>
+            </div>
+            <p id="studio-hint" class="status-text studio-hint"></p>
+            <div id="mock-window" class="mock-window">
+              <div id="mock-sidebar" class="mock-sidebar">
+                <div id="toolbar-preview" class="mock-head">
+                  <div class="mock-row mock-row1" data-drop-zone="row:0">
+                    <div id="mock-lights" class="mock-lights" aria-hidden="true"></div>
+                    <div id="row1-actions" class="toolbar-action-list"></div>
+                  </div>
+                  <!-- 第二行起的按钮行由 settings.js renderQuickActions 按草稿行数生成 -->
+                  <div id="mock-button-rows" class="mock-button-rows"></div>
+                  <div class="mock-row mock-row-url">
+                    <div class="mock-urlbar">
+                      <img id="mock-trust-icon" class="mock-url-icon" alt="" />
+                      <span id="mock-url-text" class="mock-url-text"></span>
+                      <img id="mock-star-icon" class="mock-url-icon" alt="" />
+                    </div>
+                  </div>
+                  <div id="mock-ext-row" class="mock-row mock-row-ext"></div>
+                </div>
+                <div class="mock-body">
+                  <iframe id="sidebar-preview-frame" class="mock-frame" src="sidebar/preview.html" title=""></iframe>
+                </div>
               </div>
-              <div id="row1-actions" class="toolbar-action-list"></div>
-            </div>
-            <div class="toolbar-preview-row" data-drop-zone="row2">
-              <div id="row2-actions" class="toolbar-action-list"></div>
+              <div id="mock-splitter" class="mock-splitter" role="separator" aria-orientation="vertical"></div>
+              <div class="mock-page" aria-hidden="true">
+                <div class="mock-page-line w60"></div>
+                <div class="mock-page-line w90"></div>
+                <div class="mock-page-line w80"></div>
+                <div class="mock-page-block"></div>
+                <div class="mock-page-line w70"></div>
+                <div class="mock-page-line w85"></div>
+              </div>
             </div>
           </div>
-        </div>
-        <div class="available-heading">
-          <h2 id="available-title"></h2>
-          <p id="available-hint" class="status-text"></p>
-        </div>
-        <div id="available-actions" class="action-palette" data-drop-zone="available"></div>
-      </section>
 
-      <section class="settings-card appearance-view" data-settings-view="appearance" hidden>
-        <h2 id="appearance-heading">Flarefox Appearance</h2>
-        <p id="appearance-hint" class="status-text"></p>
-        <div id="layout-block" class="layout-block">
-          <h3 id="layout-heading" class="form-section"></h3>
-          <div class="layout-grid">
-            <div id="layout-form" class="module-form layout-form"></div>
-            <div class="layout-preview-wrap">
-              <p id="layout-preview-label" class="status-text"></p>
-              <div id="layout-preview" class="layout-preview"></div>
-            </div>
+          <div class="studio-controls">
+            <details class="studio-group" open>
+              <summary id="buttons-heading"></summary>
+              <p id="available-hint" class="status-text"></p>
+              <div id="available-actions" class="action-palette" data-drop-zone="available"></div>
+              <div class="appearance-row row-count-row">
+                <div class="form-text">
+                  <strong id="row-count-label"></strong>
+                  <p id="row-count-help" class="form-help"></p>
+                </div>
+                <div class="form-controls row-count-controls">
+                  <button type="button" id="row-count-minus" class="ghost-button">−</button>
+                  <span id="row-count-value" class="row-count-value"></span>
+                  <button type="button" id="row-count-plus" class="ghost-button">+</button>
+                </div>
+              </div>
+              <div class="appearance-row width-row">
+                <div class="form-text">
+                  <strong id="tooltip-delay-label"></strong>
+                  <p id="tooltip-delay-help" class="form-help"></p>
+                </div>
+                <div class="form-controls">
+                  <input id="tooltip-delay-range" type="range" min="0" max="1500" step="50" />
+                  <input id="tooltip-delay-number" class="range-number" type="number" min="0" max="3000" step="50" />
+                  <span class="range-suffix">ms</span>
+                </div>
+              </div>
+              <div class="appearance-row width-row">
+                <div class="form-text">
+                  <strong id="width-label"></strong>
+                  <p id="width-help" class="form-help"></p>
+                </div>
+                <div class="form-controls">
+                  <input id="width-range" type="range" min="160" max="800" step="1" />
+                  <input id="width-number" class="range-number" type="number" min="160" max="800" step="1" />
+                  <span class="range-suffix">px</span>
+                </div>
+              </div>
+            </details>
+
+            <details id="look-block" class="studio-group" open>
+              <summary id="look-heading"></summary>
+              <div id="look-form" class="module-form layout-form"></div>
+            </details>
+
+            <details class="studio-group" open>
+              <summary id="colors-heading"></summary>
+              <p id="appearance-hint" class="status-text"></p>
+              <div id="core-color-rows" class="color-rows"></div>
+              <details id="advanced-colors-group" class="sub-colors-details">
+                <summary id="advanced-colors-summary"></summary>
+                <div id="advanced-color-rows" class="color-rows"></div>
+              </details>
+              <p id="appearance-status" class="status-text"></p>
+            </details>
+
+            <details id="layout-block" class="studio-group" open>
+              <summary id="layout-heading"></summary>
+              <div id="layout-form" class="module-form layout-form"></div>
+            </details>
+
           </div>
-          <h3 id="colors-heading" class="form-section"></h3>
         </div>
-        <div id="font-size-row" class="appearance-row"></div>
-        <div id="density-row" class="appearance-row"></div>
-        <div id="sidebar-background-row" class="appearance-row"></div>
-        <div id="normal-foreground-row" class="appearance-row"></div>
-        <div id="normal-background-row" class="appearance-row"></div>
-        <div id="foreground-row" class="appearance-row"></div>
-        <div id="background-row" class="appearance-row"></div>
-        <div id="hover-background-row" class="appearance-row"></div>
-        <p id="appearance-status" class="status-text"></p>
       </section>
 
       <section class="settings-card module-view" data-settings-view="tabs" hidden>

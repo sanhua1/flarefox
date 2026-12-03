@@ -39,8 +39,9 @@ Flarefox is neither a new browser nor an extension. It runs in Firefox's privile
   Never discard this site".
 - **Full-page history** `about:flarefox-history` — day / month views, calendar, per-site filter, search and bulk
   delete. It can optionally take over Ctrl+H, Ctrl+Shift+H and the toolbar history button.
-- **Settings page** — drag-and-drop button layout, appearance (follows your Firefox theme by default),
-  pixel-level sidebar layout with live preview, discarding and history options.
+- **Settings page** — one Appearance page for the button layout, colors (follow your Firefox theme by default)
+  and pixel-level sidebar layout, next to a live, resizable replica of the real upper-left chrome and sidebar;
+  plus discarding, history and sync options.
 - **Settings sync** — when signed in to a Firefox Account, Flarefox settings travel with Firefox Sync and are
   merged per setting by modification time across your computers.
 

@@ -1,11 +1,12 @@
 /* Flarefox history page (compiled from flarefox-tabs history.styl, then hand-edited) */
 :root {
-  --bg: light-dark(#f4f4f6, #1e1e22);
-  --surface: light-dark(#fff, #2a2a30);
-  --surface-2: light-dark(#ececf0, #33333a);
-  --fg: light-dark(#1d1d22, #e8e8ec);
-  --fg-dim: light-dark(#6b6b76, #9a9aa6);
-  --border: light-dark(#dcdce2, #3a3a42);
+  /* 底色与文字由 Flarefox 外观设置推算（appearance-palette.mjs），读不到时退回固定配色 */
+  --bg: var(--flarefox-bg, light-dark(#f4f4f6, #1e1e22));
+  --surface: var(--flarefox-surface, light-dark(#fff, #2a2a30));
+  --surface-2: var(--flarefox-surface-2, light-dark(#ececf0, #33333a));
+  --fg: var(--flarefox-fg, light-dark(#1d1d22, #e8e8ec));
+  --fg-dim: var(--flarefox-fg-dim, light-dark(#6b6b76, #9a9aa6));
+  --border: var(--flarefox-border, light-dark(#dcdce2, #3a3a42));
   --accent: var(--flarefox-accent, AccentColor);
   --accent-fg: var(--flarefox-accent-text, AccentColorText);
   --danger: light-dark(#c4314b, #ff6b81);
@@ -141,8 +142,8 @@ svg {
   flex: 1;
   min-width: 0;
   font: inherit;
-  color: inherit;
-  background: var(--bg);
+  color: var(--flarefox-field-fg, inherit);
+  background: var(--flarefox-field-bg, var(--bg));
   border: 1px solid var(--border);
   border-radius: 6px;
   padding: 5px 10px 5px 30px;
@@ -528,3 +529,47 @@ zf-history-app { display: block; height: 100%; }
 .fav-box img.fav[data-err] { display: none; }
 .fav-box img.fav:not([data-err]) + .fav.-letter { visibility: hidden; }
 .hidden-assets { position: absolute; width: 0; height: 0; overflow: hidden; }
+
+/* ---------------- 最近关闭（SessionStore） ---------------- */
+.HistoryPage[data-closed="true"] .top .nav {
+  visibility: hidden;
+}
+.closed-view .row .time {
+  width: 96px;
+}
+.closed-view .row .acts.closed-acts {
+  visibility: visible;
+  align-items: center;
+}
+.closed-view .row .acts .restore {
+  color: var(--accent);
+  border: 1px solid color-mix(in srgb, var(--accent) 50%, transparent);
+  border-radius: 6px;
+  padding: 1px 10px;
+}
+.closed-view .row .acts .restore:hover {
+  background: var(--accent);
+  color: var(--accent-fg);
+}
+.closed-view .win-toggle {
+  background: none;
+  border: none;
+  padding: 0;
+  text-align: start;
+  font: inherit;
+  cursor: pointer;
+}
+.closed-view .win-toggle .caret {
+  display: inline-block;
+  width: 14px;
+  color: var(--fg-dim);
+}
+.closed-view .win-toggle .sub {
+  margin-left: 8px;
+  color: var(--fg-dim);
+  font-size: 12px;
+}
+.closed-view .sub-row {
+  padding-left: 36px;
+  background: color-mix(in srgb, var(--surface-2) 50%, transparent);
+}

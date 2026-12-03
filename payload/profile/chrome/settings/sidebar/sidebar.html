@@ -11,7 +11,7 @@
   <body>
     <div id="app" class="sidebar-root" data-density="compact" data-font-size="m" data-close-btn="hover" data-tree-lines="true">
       <header id="top-bar" class="top-bar">
-        <div class="panel-switch" role="tablist">
+        <div id="panel-switch" class="panel-switch" role="tablist">
           <div id="panel-pill" class="panel-pill is-selected" data-panel="tabs" role="tab" title="标签页">
             <svg class="icon" viewBox="0 0 16 16" aria-hidden="true">
               <path d="M2.5 4h11M2.5 8h11M2.5 12h7.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" fill="none" />
@@ -49,6 +49,9 @@
         <div id="bookmarks-view" class="tabs-list bm-list"></div>
         <div id="bookmarks-empty" class="bm-empty" hidden></div>
       </main>
+
+      <!-- 嵌入的其他侧栏（历史、同步的标签页、AI 聊天、扩展侧栏…），每个面板一个 iframe，首次打开时创建 -->
+      <main id="embed-viewport" class="embed-viewport"></main>
 
       <button type="button" id="bottom-new-tab" class="inline-new-tab bottom-new-tab" title="新建标签页" hidden>
         <svg class="icon" viewBox="0 0 16 16" aria-hidden="true">

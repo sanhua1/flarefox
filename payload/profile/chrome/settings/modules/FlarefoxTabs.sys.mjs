@@ -15,7 +15,10 @@ import {
   computeFoldToggle,
   resolveSideberyTreeMigration,
   computeDropPlan,
+  computeMultiDropPlan,
+  computeMultiSelection,
 } from "chrome://flarefox/content/sidebar/tree-logic.mjs";
+import { serializeTopPanels } from "chrome://flarefox/content/sidebar/panel-logic.mjs";
 
 const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
@@ -60,6 +63,10 @@ export const TABS_DEFAULTS = Object.freeze({
   showCloseBtn: "hover", // "hover" | "always" | "active"
   middleClickClose: true,
   newTabBtnPos: "inline", // "inline"（紧跟最后一个标签）| "bottom"（固定在搜索框上方）
+  hoverPreview: true, // 鼠标悬停标签显示网页缩略图预览（FlarefoxTabPreview.sys.mjs）
+  hoverPreviewDelay: 500, // 毫秒
+  // 侧栏顶栏的面板按钮（顺序 = 显示顺序）；键的含义见 sidebar/panel-logic.mjs，标签页始终显示
+  topPanels: "tabs,bookmarks",
   // ---- 侧栏精细外观（像素；未保存过时由旧的 fontSize / density 预设换算）----
   fontSizePx: 13,
   titleWeight: "400", // "300" | "400" | "500" | "600"
@@ -143,7 +150,9 @@ export function readTabsSettings() {
   if (typeof stored.fontSizePx !== "number") out.fontSizePx = PRESET_FONT_PX[out.fontSize] || TABS_DEFAULTS.fontSizePx;
   if (typeof stored.rowHeight !== "number") out.rowHeight = PRESET_ROW_HEIGHT[out.density] || TABS_DEFAULTS.rowHeight;
   clampLayout(out);
+  out.topPanels = serializeTopPanels(out.topPanels);
   out.maxDepth = Math.min(20, Math.max(2, Math.round(Number(out.maxDepth) || 12)));
+  out.hoverPreviewDelay = Math.min(3000, Math.max(100, Math.round(Number(out.hoverPreviewDelay) || 500)));
   return out;
 }
 
@@ -162,6 +171,7 @@ export function saveTabsSettings(next) {
   if (!VALID_CLOSE_BTN.has(clean.showCloseBtn)) clean.showCloseBtn = TABS_DEFAULTS.showCloseBtn;
   if (!VALID_NEW_TAB_BTN_POS.has(clean.newTabBtnPos)) clean.newTabBtnPos = TABS_DEFAULTS.newTabBtnPos;
   clampLayout(clean);
+  clean.topPanels = serializeTopPanels(clean.topPanels);
   clean.maxDepth = Math.min(20, Math.max(2, Math.round(Number(clean.maxDepth) || 12)));
 
   Services.prefs.setStringPref(TABS_PREF, JSON.stringify(clean));
@@ -240,6 +250,7 @@ const TAB_EVENTS = [
   "TabShow",
   "TabBrowserDiscarded",
   "SSTabRestored",
+  "TabMultiSelect",
 ];
 
 class WindowTreeController {
@@ -645,6 +656,7 @@ class WindowTreeController {
         discarded,
         soundPlaying: Boolean(tab.soundPlaying),
         muted: Boolean(tab.muted),
+        multiselected: Boolean(tab.multiselected),
         title: tab.label || url || "New Tab",
         url,
         icon: tab.image || "",
@@ -761,6 +773,121 @@ class WindowTreeController {
     if (!tab || !tab.isConnected || tab.pinned) return;
     this._setFolded(tab, Boolean(folded));
     this.scheduleRender();
+  }
+
+  // ---- 多选（直接使用 Firefox 原生多选：原生标签右键菜单、休眠菜单等自动作用于全部选中标签）----
+
+  /** Ctrl/Cmd+点击：切换该标签的多选状态（同原生 tab.mjs 的 accel 点击）。 */
+  toggleMultiSelect(tabId) {
+    const tab = this.getTabById(tabId);
+    if (!tab || !tab.isConnected) return;
+    const gb = this.gBrowser;
+    if (tab.multiselected) {
+      gb.removeFromMultiSelectedTabs(tab);
+    } else if (tab !== gb.selectedTab) {
+      gb.addToMultiSelectedTabs(tab);
+      gb.lastMultiSelectedTab = tab;
+    }
+  }
+
+  /** Shift+点击：选中侧栏可见区间 ids（additive = 同时按住 Ctrl/Cmd，保留已有选择）。 */
+  selectRange(ids, additive = false) {
+    const gb = this.gBrowser;
+    const anchor = gb.lastMultiSelectedTab || gb.selectedTab;
+    if (!additive) {
+      if (anchor && anchor !== gb.selectedTab) gb.selectedTab = anchor;
+      gb.clearMultiSelectedTabs();
+    }
+    for (const id of ids) {
+      const tab = this.getTabById(id);
+      if (tab && tab.isConnected && !tab.multiselected && tab !== gb.selectedTab) gb.addToMultiSelectedTabs(tab);
+    }
+    if (anchor) gb.lastMultiSelectedTab = anchor;
+  }
+
+  clearMultiSelect() {
+    if (this.gBrowser.multiSelectedTabsCount > 0) this.gBrowser.clearMultiSelectedTabs();
+  }
+
+  /** Shift 连选的锚点（原生 lastMultiSelectedTab，缺省为当前标签）。 */
+  getSelectionAnchorId() {
+    const tab = this.gBrowser.lastMultiSelectedTab || this.gBrowser.selectedTab;
+    return tab ? this.meta.get(tab)?.id || "" : "";
+  }
+
+  /** 当前多选的标签 ID（树序；未多选时为空数组）。 */
+  getMultiSelectedIds() {
+    if (!(this.gBrowser.multiSelectedTabsCount > 0)) return [];
+    const ids = [];
+    for (const tab of this.gBrowser.selectedTabs || []) {
+      const id = this.meta.get(tab)?.id;
+      if (id) ids.push(id);
+    }
+    return ids;
+  }
+
+  /** 多选拖拽实际移动的标签：普通标签按树序、各自连同子树（祖先已选中的不重复）。 */
+  getMultiMovingIds(ids) {
+    const model = this.buildSnapshot();
+    return computeMultiSelection(model.normal, ids).movingIds;
+  }
+
+  canDropMulti(ids, targetId, zone) {
+    const model = this.lastModel || this.buildSnapshot();
+    return Boolean(computeMultiDropPlan(model.normal, ids, targetId, zone));
+  }
+
+  /** 多选拖放到普通标签的上/中/下：各组连同子树按原有顺序首尾相接。 */
+  dropMultiNormal(ids, targetId, zone) {
+    const model = this.buildSnapshot();
+    const plan = computeMultiDropPlan(model.normal, ids, targetId, zone);
+    if (!plan) return false;
+    for (const id of plan.rootIds) {
+      const tab = this.getTabById(id);
+      if (tab) this._setParent(tab, plan.newParentId);
+    }
+    if (plan.expandTarget) {
+      const targetTab = this.getTabById(targetId);
+      if (targetTab) this._setFolded(targetTab, false);
+    }
+    this._syncNormalOrder(plan.orderedIds);
+    this.scheduleRender();
+    return true;
+  }
+
+  /** 多选拖到列表末尾：各组成为根级标签。 */
+  dropMultiToEnd(ids) {
+    const model = this.buildSnapshot();
+    const { rootIds, movingIds } = computeMultiSelection(model.normal, ids);
+    if (!rootIds.length) return false;
+    for (const id of rootIds) {
+      const tab = this.getTabById(id);
+      if (tab) this._setParent(tab, "");
+    }
+    const moving = new Set(movingIds);
+    const ordered = model.normal.map((n) => n.id).filter((id) => !moving.has(id));
+    ordered.push(...movingIds);
+    this._syncNormalOrder(ordered);
+    this.scheduleRender();
+    return true;
+  }
+
+  /** 多选拖到固定区：按顺序固定（固定标签没有子级，子标签由 _handleTabPinned 上提）。 */
+  dropMultiToPinned(ids, targetPinnedId = "", insertBefore = true) {
+    let ref = targetPinnedId;
+    let before = insertBefore;
+    let moved = false;
+    for (const id of ids) {
+      if (id === targetPinnedId) continue;
+      if (this.dropToPinned(id, ref, before)) {
+        moved = true;
+        if (ref) {
+          ref = id;
+          before = false;
+        }
+      }
+    }
+    return moved;
   }
 
   getWindowId() {
@@ -1037,6 +1164,9 @@ class WindowTreeController {
     const menu = this.win.document.getElementById("tabContextMenu");
     if (!tab || !menu) return false;
     try {
+      // Firefox 161 起标签右键菜单的文字是懒加载的：原生标签栏在首次右键时调用 translateTabContextMenu()
+      // 插入 browser/tabContextMenu.ftl。侧栏直接打开菜单，必须先调用，否则菜单项没有文字。
+      this.gBrowser.translateTabContextMenu?.();
       if (this.win.TabContextMenu) {
         this.win.TabContextMenu.contextTab = tab;
       }
