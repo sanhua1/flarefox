@@ -16,6 +16,14 @@
   --sb-active-bg: var(--flarefox-accent, #7a2626);
   --sb-active-border: color-mix(in srgb, var(--sb-active-bg) 72%, #ffffff);
   --sb-active-fg: #ffffff;
+  /* 激活项被鼠标悬停：在强调色基础上向激活文字色（高对比方向）偏移一点——
+   * 深强调色微微提亮、浅强调色微微压暗，仍属强调色系，又能看出“悬停中”，
+   * 避免普通悬停色（强调色 45% 透明）盖住激活色造成的明显冲突。 */
+  --sb-active-hover-bg: color-mix(
+    in srgb,
+    color-mix(in srgb, var(--sb-active-bg) 84%, var(--sb-active-fg)) 88%,
+    transparent
+  );
   --sb-hover-bg: var(--flarefox-hover, color-mix(in srgb, var(--sb-fg) 10%, transparent));
   --sb-search-bg: var(--uc-search-bg, color-mix(in srgb, var(--sb-active-bg) 42%, var(--sb-frame-bg)));
   --sb-search-fg: var(--uc-search-fg, var(--sb-fg));
@@ -150,6 +158,10 @@ body {
 .pinned-item.is-active {
   background: color-mix(in srgb, var(--sb-active-bg) 82%, transparent);
   border-color: var(--sb-active-border);
+}
+
+.sidebar-root:not(.is-dragging-active) .pinned-item.is-active:hover {
+  background: var(--sb-active-hover-bg);
 }
 
 .pinned-item.is-discarded .fav-img {
@@ -288,6 +300,11 @@ body {
   background: color-mix(in srgb, var(--sb-active-bg) 82%, transparent);
   border-color: var(--sb-active-border);
   color: var(--sb-active-fg);
+}
+
+/* 激活项悬停：单独的强调色派生色（见 --sb-active-hover-bg），不用普通悬停色 */
+.sidebar-root:not(.is-dragging-active) .tab-row.is-active:hover {
+  background: var(--sb-active-hover-bg);
 }
 
 /* 休眠页柔灰 / 已加载页亮白 */

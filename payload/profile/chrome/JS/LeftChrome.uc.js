@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name            LeftChrome
-// @description     PLAN.md v0.7.13 - built-in new tab page (about:flarefox-newtab)
-// @version         0.7.13
+// @description     PLAN.md v0.7.14 - own hover color for the active sidebar tab
+// @version         0.7.14
 // @author          local
 // ==/UserScript==
 
@@ -125,6 +125,7 @@
  *   v0.7.8 supports up to six button rows and adds buttons for hidden entry points (other sidebars, menu bar,
  *          new container tab) plus all-tabs / screenshot / zoom / edit controls.
  *   v0.7.13 adds the built-in new tab page about:flarefox-newtab (off by default; Settings → New tab).
+ *   v0.7.14 gives the hovered active sidebar tab its own accent-derived color (--sb-active-hover-bg).
  *
  * SAFE: no style MutationObserver loops.
  */
@@ -144,7 +145,7 @@
   const PREF_SIDEBERY_CSS_BACKUP = "flarefox.sideberyCssBackup.v1";
   const PREF_SIDEBERY_THEME_SYNC = "flarefox.sideberyThemeSync.v1";
   const PREF_ACCENT_SHEET = "flarefox.accentSheet.v1";
-  const FLAREFOX_VERSION = "0.7.13";
+  const FLAREFOX_VERSION = "0.7.14";
   const SETTINGS_URL = "chrome://flarefox/content/settings.html";
   const LOGO_URL = "chrome://flarefox/content/icons/flarefox.svg";
   const ServicesApi = (() => {
@@ -4208,7 +4209,7 @@
       ensurePreferredSidebar();
       bindThemeSync();
       root.setAttribute("uc-left-chrome", "ready");
-      logAlways("ready v0.7.13 (new tab page)");
+      logAlways("ready v0.7.14 (active tab hover color)");
     };
 
     if ($("nav-bar")) boot();
