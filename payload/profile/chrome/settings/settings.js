@@ -51,7 +51,7 @@ const TEXT = IS_ZH
         restartNow: "立即重启",
         undo: "撤销，保持开启",
       },
-      subtitle: "配置外观（按钮布局、配色、侧栏布局）、树形侧栏、标签休眠和历史记录。",
+      subtitle: "配置外观（按钮布局、配色、侧栏布局）、树形侧栏、标签休眠、历史记录和新标签页。",
       appearance: "外观",
       studioTitle: "实时预览",
       studioResetDemo: "重置演示",
@@ -67,6 +67,7 @@ const TEXT = IS_ZH
       tabsTab: "侧栏标签",
       discardTab: "标签休眠",
       historyTab: "历史记录",
+      newtabTab: "新标签页",
       syncTab: "同步",
       syncState: {
         ok: "已登录 Firefox 账号，设置同步正常。",
@@ -137,7 +138,7 @@ const TEXT = IS_ZH
         restartNow: "Restart now",
         undo: "Undo, keep it on",
       },
-      subtitle: "Configure the appearance (buttons, colors, sidebar layout), tree tabs sidebar, tab unloading and history.",
+      subtitle: "Configure the appearance (buttons, colors, sidebar layout), tree tabs sidebar, tab unloading, history and the new tab page.",
       appearance: "Appearance",
       studioTitle: "Live preview",
       studioResetDemo: "Reset demo",
@@ -153,6 +154,7 @@ const TEXT = IS_ZH
       tabsTab: "Sidebar Tabs",
       discardTab: "Tab Unloading",
       historyTab: "History",
+      newtabTab: "New tab",
       syncTab: "Sync",
       syncState: {
         ok: "Signed in to your Firefox Account; settings sync is working.",
@@ -228,13 +230,15 @@ let discard = null;
 let discardDefaults = null;
 let history = null;
 let historyDefaults = null;
+let newtab = null;
+let newtabDefaults = null;
 let sync = null;
 let syncDefaults = null;
 let syncStatus = null;
 let tabs = null;
 let tabsDefaults = null;
 const MODULE_FORMS = buildModuleForms(IS_ZH);
-const TABS = ["appearance", "tabs", "discard", "history", "sync"];
+const TABS = ["appearance", "tabs", "discard", "history", "newtab", "sync"];
 let preview = null;
 let dragState = null;
 /** 侧栏宽度草稿（null = 未改动，应用时不触碰真实宽度）。 */
@@ -1100,12 +1104,15 @@ function renderModules() {
     if (name === "discard") discard = { ...discard, [key]: value };
     else if (name === "tabs") tabs = { ...tabs, [key]: value };
     else if (name === "sync") sync = { ...sync, [key]: value };
+    else if (name === "newtab") newtab = { ...newtab, [key]: value };
     else history = { ...history, [key]: value };
     markDirty();
     if (rerender) renderModules();
   };
   const onAction = (action) => {
     if (action === "open-history") window.location.hash = `open-history-${Date.now()}`;
+    else if (action === "open-newtab") window.location.hash = `open-newtab-${Date.now()}`;
+    else if (action === "open-ffhome") window.location.hash = `open-ffhome-${Date.now()}`;
     else if (action === "sync-now") window.location.hash = `sync-now-${Date.now()}`;
     else if (action === "sync-prefs") window.location.hash = `sync-prefs-${Date.now()}`;
   };
@@ -1114,6 +1121,7 @@ function renderModules() {
     ["tabs", tabs],
     ["discard", discard],
     ["history", history],
+    ["newtab", newtab],
     ["sync", sync],
   ]) {
     const box = document.querySelector(`#${name}-form`);
@@ -1146,6 +1154,7 @@ function selectTab(tab) {
     (activeTab === "tabs" && !tabsDefaults) ||
     (activeTab === "discard" && !discardDefaults) ||
     (activeTab === "history" && !historyDefaults) ||
+    (activeTab === "newtab" && !newtabDefaults) ||
     (activeTab === "sync" && !syncDefaults);
 }
 
@@ -1195,6 +1204,9 @@ function handleClick(event) {
       renderModules();
     } else if (activeTab === "history") {
       history = { ...historyDefaults };
+      renderModules();
+    } else if (activeTab === "newtab") {
+      newtab = { ...newtabDefaults };
       renderModules();
     } else if (activeTab === "sync") {
       sync = { ...syncDefaults };
@@ -1258,6 +1270,7 @@ function applySettings() {
       tabs,
       discard,
       history,
+      newtab,
       sync,
       sidebarWidth: sidebarWidthDirty ? sidebarWidth : null,
       requestId: Date.now(),
@@ -1295,6 +1308,8 @@ function applyPageData(pageData) {
   discardDefaults = state.discardDefaults || null;
   history = state.history ? { ...state.history } : null;
   historyDefaults = state.historyDefaults || null;
+  newtab = state.newtab ? { ...state.newtab } : null;
+  newtabDefaults = state.newtabDefaults || null;
   sync = state.sync ? { enabled: state.sync.enabled !== false } : null;
   syncDefaults = state.syncDefaults || null;
   syncStatus = state.sync?.status || null;
@@ -1395,6 +1410,7 @@ async function init() {
   document.querySelector('[data-settings-tab="tabs"]').textContent = TEXT.tabsTab;
   document.querySelector('[data-settings-tab="discard"]').textContent = TEXT.discardTab;
   document.querySelector('[data-settings-tab="history"]').textContent = TEXT.historyTab;
+  document.querySelector('[data-settings-tab="newtab"]').textContent = TEXT.newtabTab;
   document.querySelector('[data-settings-tab="sync"]').textContent = TEXT.syncTab;
   document.querySelector("#studio-title").textContent = TEXT.studioTitle;
   document.querySelector("#studio-hint").textContent = TEXT.studioHint;

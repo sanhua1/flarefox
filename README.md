@@ -39,9 +39,14 @@ Flarefox is neither a new browser nor an extension. It runs in Firefox's privile
   Never discard this site".
 - **Full-page history** `about:flarefox-history` — day / month views, calendar, per-site filter, search and bulk
   delete. It can optionally take over Ctrl+H, Ctrl+Shift+H and the toolbar history button.
+- **New tab page** `about:flarefox-newtab` (optional, off by default) — a big clock with the date, a search box
+  (Tab switches between the engines you choose), grouped shortcut icons stored as ordinary bookmarks (so they sync
+  with Firefox Sync) and a wallpaper (Bing image of the day, a web image or a local image) with blur and dim.
+  It never replaces anything by itself: enable it in Flarefox settings → New tab, then pick "Flarefox new tab page"
+  in Firefox Settings → Home for new windows and/or new tabs (you are asked once when enabling).
 - **Settings page** — one Appearance page for the button layout, colors (follow your Firefox theme by default)
   and pixel-level sidebar layout, next to a live, resizable replica of the real upper-left chrome and sidebar;
-  plus discarding, history and sync options.
+  plus discarding, history, new tab and sync options.
 - **Settings sync** — when signed in to a Firefox Account, Flarefox settings travel with Firefox Sync and are
   merged per setting by modification time across your computers.
 
@@ -124,6 +129,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File $env:TEMP\flarefox-install.p
 - **Settings**: right-click the upper-left area → "Flarefox Settings", or the gear at the bottom of the sidebar.
 - **History**: Ctrl+H (the takeover can be turned off in settings), or the clock button in the sidebar.
 - **Recently closed tabs**: the trash button at the bottom of the sidebar.
+- **New tab page**: Flarefox settings → New tab → enable, then choose it in Firefox Settings → Home. Its look is set
+  with the gear in the page's corner; right-click a shortcut to edit it.
 - **Turn Flarefox off for a while**: the master switch at the top right of the settings page (see below).
 
 ## Updating and repair

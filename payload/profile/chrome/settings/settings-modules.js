@@ -320,7 +320,22 @@ function buildModuleForms(isZh) {
     { action: "sync-prefs", label: t("打开 Firefox 同步设置", "Open Firefox Sync settings") },
   ];
 
-  return { discard, history, tabs, layout, look, sync };
+  const newtab = [
+    { section: t("新标签页", "New tab page") },
+    {
+      key: "enabled",
+      type: "toggle",
+      label: t("启用 Flarefox 新标签页", "Enable the Flarefox new tab page"),
+      help: t(
+        "启用后，Firefox 设置 → 主页与启动 的“新窗口”“新标签页”里会多出“Flarefox 新标签页”这个选项，选不选由你决定（启用时会问一次）。页面有时钟、搜索框、分组图标和壁纸；分组和图标存在书签“其他书签 / Flarefox 主页”里，随 Firefox 书签同步；外观在页面右下角的齿轮里设置。关闭后选项消失，正在使用的会恢复 Firefox 默认。",
+        "Adds “Flarefox new tab page” to Firefox Settings → Home → “New windows” / “New tabs”; whether to use it is your choice (you're asked once when enabling). The page has a clock, search box, grouped shortcuts and wallpaper; groups and shortcuts live in the bookmark folder “Other Bookmarks / Flarefox Home” and sync with your bookmarks; appearance is set with the gear in the page's corner. Turning this off removes the option and gives Firefox its defaults back."
+      ),
+    },
+    { action: "open-ffhome", label: t("打开 Firefox 主页与启动设置", "Open Firefox Home settings"), help: "about:preferences#home" },
+    { action: "open-newtab", label: t("预览 Flarefox 新标签页", "Preview the Flarefox new tab page"), help: "about:flarefox-newtab" },
+  ];
+
+  return { discard, history, newtab, tabs, layout, look, sync };
 }
 
 /** Render a form into `container`. `draft` is mutated through onChange(key, value). */

@@ -349,11 +349,15 @@ function Update-PrefsJs([string]$ProfilePath, [string]$Mode) {
     }
     $always = @('sidebar.revamp', 'sidebar.verticalTabs', 'sidebar.visibility', 'flarefox.disabled')
     $onUninstall = @('toolkit.legacyUserProfileCustomizations.stylesheets', 'userChromeJS.enabled', 'svg.context-properties.content.enabled')
+    $ownHome = $false
     $kept = New-Object System.Collections.Generic.List[string]
     foreach ($line in [IO.File]::ReadAllLines($prefsJs, [Text.Encoding]::UTF8)) {
         $name = if ($line -match '^user_pref\("([^"]+)"') { $Matches[1] } else { '' }
         if ($always -contains $name) { continue }
         if ($Mode -eq 'Uninstall') {
+            # New windows set to the Flarefox new tab page -> back to Firefox Home (+ the sync flag Flarefox turned off)
+            if ($name -eq 'browser.startup.homepage' -and $line.Contains('"about:flarefox-newtab"')) { $ownHome = $true; continue }
+            if ($name -eq 'services.sync.prefs.sync.browser.startup.homepage' -and $ownHome -and $line.Contains('false')) { continue }
             if ($onUninstall -contains $name) { continue }
             if ($name.StartsWith('services.sync.prefs.sync.flarefox.') -or $name.StartsWith('zenfox.')) { continue }
             if (-not $KeepSettings -and $name.StartsWith('flarefox.')) { continue }

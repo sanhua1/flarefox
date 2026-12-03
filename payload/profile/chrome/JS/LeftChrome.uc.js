@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name            LeftChrome
-// @description     PLAN.md v0.7.12 - per-slot opacity slider for all global colors
-// @version         0.7.12
+// @description     PLAN.md v0.7.13 - built-in new tab page (about:flarefox-newtab)
+// @version         0.7.13
 // @author          local
 // ==/UserScript==
 
@@ -124,6 +124,7 @@
  *   v0.7.7 merges Button Layout into Appearance with a live, resizable mock of the whole sidebar (head + body).
  *   v0.7.8 supports up to six button rows and adds buttons for hidden entry points (other sidebars, menu bar,
  *          new container tab) plus all-tabs / screenshot / zoom / edit controls.
+ *   v0.7.13 adds the built-in new tab page about:flarefox-newtab (off by default; Settings → New tab).
  *
  * SAFE: no style MutationObserver loops.
  */
@@ -143,7 +144,7 @@
   const PREF_SIDEBERY_CSS_BACKUP = "flarefox.sideberyCssBackup.v1";
   const PREF_SIDEBERY_THEME_SYNC = "flarefox.sideberyThemeSync.v1";
   const PREF_ACCENT_SHEET = "flarefox.accentSheet.v1";
-  const FLAREFOX_VERSION = "0.7.12";
+  const FLAREFOX_VERSION = "0.7.13";
   const SETTINGS_URL = "chrome://flarefox/content/settings.html";
   const LOGO_URL = "chrome://flarefox/content/icons/flarefox.svg";
   const ServicesApi = (() => {
@@ -2666,6 +2667,11 @@
           discardDefaults: Discard?.DISCARD_DEFAULTS || null,
           history: History?.readHistorySettings() || null,
           historyDefaults: History?.HISTORY_DEFAULTS || null,
+          newtab: (() => {
+            const NT = loadFlarefoxModule(NEWTAB_MODULE_URL);
+            return NT ? { enabled: NT.readConfig().enabled } : null;
+          })(),
+          newtabDefaults: { enabled: false },
           tabs: Tabs?.readTabsSettings() || null,
           tabsDefaults: Tabs?.TABS_DEFAULTS || null,
           sidebarPanels: (() => {
@@ -2686,7 +2692,7 @@
       },
 
       async apply(payload) {
-        const { toolbarRows, row1Ids, row2Ids, appearance, discard, history, tabs, sync, sidebarWidth } =
+        const { toolbarRows, row1Ids, row2Ids, appearance, discard, history, newtab, tabs, sync, sidebarWidth } =
           JSON.parse(String(payload || "{}"));
         if (Array.isArray(toolbarRows)) saveToolbarRows(toolbarRows);
         else if (Array.isArray(row1Ids)) saveToolbarRows([row1Ids, row2Ids || []]);
@@ -2698,6 +2704,15 @@
         if (appearance) await saveFlarefoxAppearance(appearance);
         if (discard) loadFlarefoxModule(DISCARD_MODULE_URL)?.saveDiscardSettings(discard);
         if (history) loadFlarefoxModule(HISTORY_MODULE_URL)?.saveHistorySettings(history);
+        if (newtab && typeof newtab.enabled === "boolean") {
+          const NT = loadFlarefoxModule(NEWTAB_MODULE_URL);
+          const wasEnabled = !!NT?.readConfig().enabled;
+          NT?.saveConfig({ enabled: newtab.enabled });
+          // 刚启用：询问是否把 Firefox 的新窗口 / 新标签页设为它（DECISIONS #22，选择而非强制）
+          if (NT && newtab.enabled && !wasEnabled) {
+            win.setTimeout(() => NT.askToUse(win).catch((e) => log("newtab ask", e)), 300);
+          }
+        }
         if (discard || history) {
           await syncSideberyForModules().catch(() => {});
         }
@@ -2784,6 +2799,24 @@
             log("power action", e);
           }
           recoverPageState(linkedBrowser);
+          return;
+        }
+
+        if (spec.startsWith(`${SETTINGS_URL}#open-ffhome-`)) {
+          try {
+            win.openPreferences("paneHome");
+          } catch (e) {
+            log("open firefox home settings", e);
+          }
+          return;
+        }
+
+        if (spec.startsWith(`${SETTINGS_URL}#open-newtab-`)) {
+          try {
+            win.openTrustedLinkIn("about:flarefox-newtab", "tab");
+          } catch (e) {
+            log("open new tab page", e);
+          }
           return;
         }
 
@@ -3758,6 +3791,7 @@
   const POWER_MODULE_URL = "chrome://flarefox/content/modules/FlarefoxPower.sys.mjs";
   const WIDGETS_MODULE_URL = "chrome://flarefox/content/modules/FlarefoxWidgets.sys.mjs";
   const PANELS_MODULE_URL = "chrome://flarefox/content/modules/FlarefoxPanels.sys.mjs";
+  const NEWTAB_MODULE_URL = "chrome://flarefox/content/modules/FlarefoxNewTab.sys.mjs";
   const SIDEBERY_MARK_RULE = {
     selector: '.Tab[data-discarded="true"] .title::before',
     cssVar: "content",
@@ -3959,6 +3993,13 @@
     const History = loadFlarefoxModule(HISTORY_MODULE_URL);
     const Tabs = loadFlarefoxModule(TABS_MODULE_URL);
 
+    // 新标签页 about:flarefox-newtab：注册页面；是否用于新窗口 / 新标签页由用户在 Firefox 设置里选（DECISIONS #22）
+    try {
+      loadFlarefoxModule(NEWTAB_MODULE_URL)?.init();
+    } catch (e) {
+      logAlways("newtab init failed", e);
+    }
+
     // 设置同步：写入 Firefox 同步“设置”引擎的控制 pref（默认开启，幂等）
     try {
       loadFlarefoxModule(SYNC_MODULE_URL)?.init();
@@ -4113,6 +4154,8 @@
     if (root.getAttribute("uc-left-chrome") === "off") return;
     root.setAttribute("uc-left-chrome", "off");
     Power.syncRuntimePrefs();
+    // 新标签页页面不会注册：新窗口若选了它，交还 Firefox 默认主页（新标签页的接管本来就只在内存里）
+    loadFlarefoxModule(NEWTAB_MODULE_URL)?.onFlarefoxDisabled();
     const menu = $("toolbar-context-menu");
     if (menu && !$("uc-flarefox-power-menuitem")) {
       const separator = doc.createXULElement("menuseparator");
@@ -4165,7 +4208,7 @@
       ensurePreferredSidebar();
       bindThemeSync();
       root.setAttribute("uc-left-chrome", "ready");
-      logAlways("ready v0.7.12 (palette opacity controls)");
+      logAlways("ready v0.7.13 (new tab page)");
     };
 
     if ($("nav-bar")) boot();

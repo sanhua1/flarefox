@@ -397,7 +397,8 @@ update_user_js() { # profile install|uninstall
 # prefs.js (Firefox is closed at this point):
 #   install    turn Flarefox on: drop flarefox.disabled, set RUNTIME_PREFS
 #   uninstall  drop RUNTIME_PREFS / user.js prefs (back to Firefox defaults), the Sync
-#              control prefs, and all flarefox.* settings unless --keep-settings
+#              control prefs, a homepage pointing at about:flarefox-newtab (+ its sync flag),
+#              and all flarefox.* settings unless --keep-settings
 update_prefs_js() { # profile install|uninstall
   local prefs_js="${1:?}/prefs.js" tmp="${1:?}/prefs.js.flarefox-tmp"
   if [[ ! -f "$prefs_js" ]]; then
@@ -410,6 +411,9 @@ update_prefs_js() { # profile install|uninstall
       if (match(line, /^user_pref\("[^"]+"/)) name = substr(line, 12, RLENGTH - 12)
       if (name == "sidebar.revamp" || name == "sidebar.verticalTabs" || name == "sidebar.visibility" || name == "flarefox.disabled") next
       if (ENVIRON["FLAREFOX_MODE"] == "uninstall") {
+        # new windows set to the Flarefox new tab page → back to Firefox Home (+ the sync flag Flarefox turned off)
+        if (name == "browser.startup.homepage" && index(line, "\"about:flarefox-newtab\"") > 0) { ownHome = 1; next }
+        if (name == "services.sync.prefs.sync.browser.startup.homepage" && ownHome && index(line, "false") > 0) next
         if (name == "toolkit.legacyUserProfileCustomizations.stylesheets" || name == "userChromeJS.enabled" || name == "svg.context-properties.content.enabled") next
         if (index(name, "services.sync.prefs.sync.flarefox.") == 1 || index(name, "zenfox.") == 1) next
         if (ENVIRON["FLAREFOX_KEEP"] != "1" && index(name, "flarefox.") == 1) next
