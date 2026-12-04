@@ -7,6 +7,7 @@
     <link rel="icon" type="image/svg+xml" href="icons/flarefox.svg" />
     <link rel="stylesheet" href="settings.css" />
     <script type="module" src="settings-panels.mjs"></script>
+    <script type="module" src="gestures-editor.mjs"></script>
     <script src="settings-modules.js" defer></script>
     <script src="settings.js" defer></script>
   </head>
@@ -35,6 +36,7 @@
         <button type="button" data-settings-tab="discard" role="tab"></button>
         <button type="button" data-settings-tab="history" role="tab"></button>
         <button type="button" data-settings-tab="newtab" role="tab"></button>
+        <button type="button" data-settings-tab="gestures" role="tab"></button>
         <button type="button" data-settings-tab="sync" role="tab"></button>
       </nav>
 
@@ -161,6 +163,10 @@
 
       <section class="settings-card module-view" data-settings-view="newtab" hidden>
         <div id="newtab-form" class="module-form"></div>
+      </section>
+
+      <section class="settings-card module-view" data-settings-view="gestures" hidden>
+        <div id="gestures-form" class="module-form"></div>
       </section>
 
       <section class="settings-card module-view" data-settings-view="sync" hidden>

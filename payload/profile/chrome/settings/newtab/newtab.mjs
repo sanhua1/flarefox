@@ -6,6 +6,7 @@ import { formatClock, formatDateLine, msUntilNextTick } from "./clock-logic.mjs"
 import { matchLibraryIcon, luminance } from "./icon-library.mjs";
 import { resolveCardIcon, faviconLook, tileTextScale, gridGeometry, groupIconKey, GROUP_ICONS } from "./icon-logic.mjs";
 import { S, IS_ZH } from "./newtab-strings.mjs";
+import { engineHost, glyphForHost } from "./engine-icons.mjs";
 import { h, toast, openMenu, closeMenu, openDialog, getSearchService } from "./newtab-ui.mjs";
 import { openSettingsDrawer, closeSettingsDrawer } from "./newtab-settings.mjs";
 import { uploadImage, releaseImage, providerLabel } from "chrome://flarefox/content/modules/image-host.mjs";
@@ -101,9 +102,14 @@ let wallKey = null;
 // Image wallpapers are blurred ONCE into a canvas (bakeWallpaper) instead of a CSS `filter: blur()` on a full-screen
 // element: WebRender re-runs a CSS blur every frame anything on the page changes, which made the settings drawer's
 // live preview stutter (2026-12-04).
-let wallImage = null; // ImageBitmap | HTMLImageElement of the current image wallpaper
-let bakedKey = "";
+// The canvas result is also saved as a screen-sized JPEG ("baked", FlarefoxNewTab.readBakedWallpaper): a new tab
+// shows that at once instead of decoding the original again (a 5600×3200 JPEG took ~300 ms per tab). The original
+// is only loaded when the size / blur no longer match the baked copy.
+let wallImage = null; // ImageBitmap | HTMLImageElement of the original; null while only the baked copy is shown
+let bakedKey = ""; // "WxH:blur" the canvas currently shows ("" = stretched interim / nothing)
 let bakeTimer = 0;
+let saveBakedTimer = 0;
+let originalPending = false;
 
 function wallCanvas() {
   let canvas = $("wall-canvas");
@@ -118,6 +124,7 @@ function dropWallImage() {
   wallImage?.close?.();
   wallImage = null;
   bakedKey = "";
+  clearTimeout(saveBakedTimer);
   $("wall-canvas")?.remove();
 }
 
@@ -127,39 +134,77 @@ function setWallBackground(css) {
   $("wallpaper").classList.remove("loading");
 }
 
-/** Draw wallImage blurred and "cover"-fitted into the canvas; skipped when size / blur did not change. */
-function bakeWallpaper() {
-  clearTimeout(bakeTimer);
-  if (!wallImage) return;
+/** Canvas size (device pixels) and blur for the current window: { w, ht, blur, key }. */
+function wallTarget() {
   const dpr = window.devicePixelRatio || 1;
   const w = Math.max(1, Math.round(window.innerWidth * dpr));
   const ht = Math.max(1, Math.round(window.innerHeight * dpr));
   const blur = state.config.wallpaperBlur * dpr;
-  const key = `${w}x${ht}:${blur}`;
-  if (key === bakedKey) return;
-  bakedKey = key;
+  return { w, ht, blur, key: `${w}x${ht}:${blur}` };
+}
+
+/** Draw `img` "cover"-fitted (and blurred) into the canvas. */
+function drawCover(img, w, ht, blur) {
   const canvas = wallCanvas();
   canvas.width = w;
   canvas.height = ht;
   const ctx = canvas.getContext("2d");
   // inflate the drawn area so the blur does not fade in from transparent edges (the old CSS used inset: -2.5 × blur)
   const pad = blur * 2.5;
-  const iw = wallImage.naturalWidth || wallImage.width;
-  const ih = wallImage.naturalHeight || wallImage.height;
+  const iw = img.naturalWidth || img.width;
+  const ih = img.naturalHeight || img.height;
   const scale = Math.max((w + pad * 2) / iw, (ht + pad * 2) / ih);
   const dw = iw * scale;
   const dh = ih * scale;
   ctx.clearRect(0, 0, w, ht);
   ctx.filter = blur > 0 ? `blur(${blur}px)` : "none";
-  ctx.drawImage(wallImage, (w - dw) / 2, (ht - dh) / 2, dw, dh);
+  ctx.drawImage(img, (w - dw) / 2, (ht - dh) / 2, dw, dh);
   ctx.filter = "none";
+}
+
+/** Draw the original blurred into the canvas; skipped when size / blur did not change. */
+function bakeWallpaper() {
+  clearTimeout(bakeTimer);
+  const t = wallTarget();
+  if (t.key === bakedKey) return;
+  if (!wallImage) {
+    loadOriginal(); // only the baked copy is on screen: redraw from the original
+    return;
+  }
+  bakedKey = t.key;
+  drawCover(wallImage, t.w, t.ht, t.blur);
+  scheduleSaveBaked();
 }
 
 /** Re-bake soon (slider drags / window resizes fire in bursts). */
 function scheduleBake() {
-  if (!wallImage) return;
+  if (!wallImage && !$("wall-canvas")) return;
   clearTimeout(bakeTimer);
   bakeTimer = setTimeout(bakeWallpaper, 60);
+}
+
+/** Keep the canvas as the baked copy for the next new tab (once things settle; not for a hidden / tiny page). */
+function scheduleSaveBaked() {
+  clearTimeout(saveBakedTimer);
+  const key = wallKey;
+  const size = bakedKey;
+  saveBakedTimer = setTimeout(() => {
+    const canvas = $("wall-canvas");
+    if (!canvas || wallKey !== key || bakedKey !== size) return;
+    if (document.visibilityState !== "visible" || canvas.width < 400 || canvas.height < 300) return;
+    canvas.toBlob(
+      async (blob) => {
+        if (!blob || wallKey !== key || bakedKey !== size) return;
+        try {
+          await Data.writeBakedWallpaper(key, size, new Uint8Array(await blob.arrayBuffer()));
+        } catch (e) {
+          console.warn("[newtab] saving the baked wallpaper failed", e);
+        }
+      },
+      "image/jpeg",
+      0.92
+    );
+  }, 1000);
 }
 
 function showImage(img) {
@@ -169,6 +214,29 @@ function showImage(img) {
   bakeWallpaper();
   $("wallpaper").style.removeProperty("--wall-bg");
   $("wallpaper").classList.remove("loading");
+}
+
+/** Show the baked copy; true when it already matches this window (the original is not needed yet). */
+function showBaked(bmp, size) {
+  wallImage?.close?.();
+  wallImage = null;
+  const t = wallTarget();
+  drawCover(bmp, t.w, t.ht, 0); // already blurred
+  bmp.close();
+  bakedKey = size === t.key ? size : "";
+  $("wallpaper").style.removeProperty("--wall-bg");
+  $("wallpaper").classList.remove("loading");
+  return size === t.key;
+}
+
+async function loadOriginal() {
+  if (originalPending || wallImage) return;
+  originalPending = true;
+  try {
+    await loadOriginalWallpaper(wallKey);
+  } finally {
+    originalPending = false;
+  }
 }
 
 async function showBytes(bytes, type) {
@@ -229,6 +297,25 @@ async function applyWallpaper() {
     return;
   }
   if (key.startsWith("color:")) return setWallBackground(c.wallpaperColor);
+  const baked = await Data.readBakedWallpaper(key);
+  if (wallKey !== key) return;
+  if (baked) {
+    try {
+      const bmp = await createImageBitmap(new Blob([baked.bytes], { type: "image/jpeg" }));
+      if (wallKey !== key) return bmp.close();
+      if (showBaked(bmp, baked.size)) return;
+    } catch (e) {
+      console.warn("[newtab] baked wallpaper unusable", e);
+    }
+  }
+  await loadOriginalWallpaper(key);
+}
+
+/** Decode the original image of wallpaper `key` (cache, else download) and bake it. */
+async function loadOriginalWallpaper(key) {
+  const c = state.config;
+  const today = new Date().toISOString().slice(0, 10);
+  const el = $("wallpaper");
   const cached = await Data.readWallpaperCache(key);
   if (wallKey !== key) return;
   if (cached) return showBytes(cached.bytes, cached.type);
@@ -240,11 +327,11 @@ async function applyWallpaper() {
     if (wallKey !== key) return;
     if (bing) return showBytes(bing.bytes, bing.type);
   }
-  el.classList.add("loading");
+  if (!$("wall-canvas")) el.classList.add("loading"); // keep a baked interim visible while downloading
   try {
     const url = fetchKey.startsWith("bing:") ? await bingImageUrl() : fetchKey;
     const { bytes, type } = await downloadAndCache(fetchKey, url);
-    if (wallKey === key) showBytes(bytes, type);
+    if (wallKey === key) await showBytes(bytes, type);
   } catch (e) {
     console.warn("[newtab] wallpaper failed", e);
     // last resort: let the browser load the URL directly (not cached)
@@ -324,10 +411,21 @@ async function currentEngine() {
   return pick;
 }
 
+/** Line glyph id for an engine ("" = use its favicon), honouring the searchLineIcons setting. */
+function engineGlyph(engine) {
+  return engine && state.config.searchLineIcons ? glyphForHost(engineHost(engine)) : "";
+}
+const engineFavicon = async (engine) => (await engine?.getIconURL?.(32)) || "chrome://global/skin/icons/search-glass.svg";
+
 async function refreshEngine() {
   state.engine = await currentEngine();
-  const icon = await state.engine?.getIconURL?.(32);
-  $("engine-icon").src = icon || "chrome://global/skin/icons/search-glass.svg";
+  const glyph = engineGlyph(state.engine);
+  const img = $("engine-icon");
+  const svg = $("engine-glyph");
+  if (glyph) svg.firstElementChild.setAttribute("href", "#" + glyph);
+  else img.src = await engineFavicon(state.engine);
+  img.hidden = !!glyph;
+  svg.toggleAttribute("hidden", !glyph); // SVGElement has no .hidden property
   $("engine-btn").title = state.engine?.name || "";
   // no placeholder text (the engine icon says enough); keep the name for screen readers
   $("search-input").setAttribute("aria-label", state.engine ? S.searchWith(state.engine.name) : S.searchPh);
@@ -362,7 +460,7 @@ async function toggleEngineList() {
     ...(await Promise.all(
       engines.map(async (e) => {
         const li = h("li", { class: e.name === state.engine?.name ? "current" : "" }, [
-          h("img", { src: (await e.getIconURL?.(32)) || "chrome://global/skin/icons/search-glass.svg", alt: "" }),
+          engineGlyph(e) ? h("svg", { class: "engine-glyph" }, [h("use", { href: "#" + engineGlyph(e) })]) : h("img", { src: await engineFavicon(e), alt: "" }),
           h("span", {}, e.name),
         ]);
         li.addEventListener("click", () => {
@@ -892,10 +990,10 @@ const PLACES_EVENTS = ["bookmark-added", "bookmark-removed", "bookmark-moved", "
 const prefObserver = {
   observe(_s, _t, pref) {
     if (pref === NEWTAB_PREF) {
-      const prevEngine = state.config.searchEngine;
+      const prev = state.config;
       state.config = Data.readConfig();
       applyConfig();
-      if (prevEngine !== state.config.searchEngine) refreshEngine();
+      if (engineLookChanged(prev, state.config)) refreshEngine();
     } else if (pref === NEWTAB_STYLES_PREF) {
       reloadGroups();
     }
@@ -904,11 +1002,12 @@ const prefObserver = {
 
 /** Settings drawer: show a change at once; the pref write (and the observer's re-apply) follows debounced. */
 function preview(patch) {
-  const prevEngine = state.config.searchEngine;
+  const prev = state.config;
   state.config = { ...state.config, ...patch };
   applyConfig();
-  if (prevEngine !== state.config.searchEngine) refreshEngine();
+  if (engineLookChanged(prev, state.config)) refreshEngine();
 }
+const engineLookChanged = (a, b) => a.searchEngine !== b.searchEngine || a.searchLineIcons !== b.searchLineIcons;
 
 async function main() {
   applyConfig();

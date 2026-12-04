@@ -172,7 +172,8 @@ body.shadow .label {
 #search-go:hover {
   opacity: 1;
 }
-#engine-icon {
+#engine-icon,
+#engine-glyph {
   width: 22px;
   height: 22px;
 }
@@ -223,7 +224,8 @@ body.shadow .label {
   cursor: pointer;
   white-space: nowrap;
 }
-#engine-list li img {
+#engine-list li img,
+#engine-list li .engine-glyph {
   width: 18px;
   height: 18px;
 }

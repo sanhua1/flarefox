@@ -1324,3 +1324,289 @@ body.is-dragging .mock-frame {
   background: AccentColor;
   list-style: none;
 }
+
+/* ---------------------------------------------------------------------------
+ * 「手势」分页（v0.7.30，gestures-editor.mjs）：手势卡片网格 + 编辑对话框（画板 + 命令列表），布局参考 Gesturefy
+ * ------------------------------------------------------------------------- */
+.form-row.-gestures .form-controls {
+  display: block;
+}
+
+.gesture-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 12px;
+  width: 100%;
+}
+
+.gesture-grid.-disabled {
+  opacity: 0.45;
+  pointer-events: none;
+}
+
+.gesture-tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  min-height: 170px;
+  padding: 12px 10px 10px;
+  border: 1px solid color-mix(in srgb, currentColor 16%, transparent);
+  border-radius: 12px;
+  background: color-mix(in srgb, currentColor 4%, transparent);
+  cursor: pointer;
+  transition: border-color 0.12s, background-color 0.12s;
+}
+
+.gesture-tile:hover,
+.gesture-tile:focus-visible {
+  border-color: color-mix(in srgb, var(--flarefox-accent, AccentColor) 70%, transparent);
+  background: color-mix(in srgb, var(--flarefox-accent, AccentColor) 8%, transparent);
+  outline: none;
+}
+
+.gesture-shape {
+  width: 96px;
+  height: 96px;
+  flex-shrink: 0;
+}
+
+.gesture-line {
+  fill: none;
+  stroke: var(--flarefox-accent, AccentColor);
+  stroke-width: 4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.gesture-start {
+  fill: var(--flarefox-accent, AccentColor);
+}
+
+.gesture-name {
+  margin-top: 6px;
+  text-align: center;
+  line-height: 1.3;
+}
+
+.gesture-arrows {
+  font-size: 0.85em;
+  letter-spacing: 2px;
+  opacity: 0.6;
+}
+
+.gesture-delete {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  min-height: 0;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  font-size: 18px;
+  line-height: 1;
+  background: transparent;
+  opacity: 0;
+}
+
+.gesture-tile:hover .gesture-delete,
+.gesture-tile:focus-within .gesture-delete {
+  opacity: 0.7;
+}
+
+.gesture-delete:hover {
+  opacity: 1 !important;
+  color: #fff;
+  background: #d92d20 !important;
+}
+
+.gesture-add {
+  justify-content: center;
+  border-style: dashed;
+  font: inherit;
+  color: inherit;
+}
+
+.gesture-plus {
+  font-size: 40px;
+  line-height: 1;
+  opacity: 0.6;
+}
+
+.gesture-dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(0, 0, 0, 0.45);
+}
+
+.gesture-dialog {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  width: min(820px, 100%);
+  max-height: calc(100vh - 48px);
+  padding: 20px 22px;
+  border-radius: 14px;
+  background: var(--in-content-page-background, Canvas);
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.35);
+}
+
+.gesture-dialog-title {
+  margin: 0;
+  font-size: 1.15em;
+  font-weight: 600;
+}
+
+.gesture-dialog-body {
+  display: flex;
+  gap: 18px;
+  min-height: 0;
+}
+
+.gesture-pad-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex: 1 1 380px;
+}
+
+.gesture-pad {
+  --gesture-ink: var(--flarefox-accent, AccentColor);
+  position: relative;
+  height: 340px;
+  border: 1px dashed color-mix(in srgb, currentColor 30%, transparent);
+  border-radius: 12px;
+  background: color-mix(in srgb, currentColor 3%, transparent);
+  cursor: crosshair;
+  user-select: none;
+  touch-action: none;
+}
+
+.gesture-pad-canvas,
+.gesture-pad-shape {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.gesture-pad-hint[hidden],
+.gesture-pad-shape[hidden] {
+  display: none !important;
+}
+
+.gesture-pad-shape {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.gesture-pad-shape .gesture-shape {
+  width: 200px;
+  height: 200px;
+  opacity: 0.85;
+}
+
+.gesture-pad-hint {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  text-align: center;
+  opacity: 0.55;
+  pointer-events: none;
+}
+
+.gesture-pad-readout {
+  min-height: 1.5em;
+  font-size: 1.15em;
+  letter-spacing: 3px;
+  text-align: center;
+}
+
+.gesture-pad-readout.-error {
+  letter-spacing: normal;
+  font-size: 0.95em;
+  color: #d92d20;
+}
+
+.gesture-commands {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex: 0 1 300px;
+  min-height: 0;
+}
+
+.gesture-commands-title {
+  opacity: 0.75;
+}
+
+.gesture-command-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  height: 340px;
+  overflow-y: auto;
+  padding: 4px;
+  border: 1px solid color-mix(in srgb, currentColor 16%, transparent);
+  border-radius: 10px;
+}
+
+.gesture-command-group {
+  margin: 8px 6px 2px;
+  font-size: 0.82em;
+  font-weight: 600;
+  opacity: 0.6;
+}
+
+.gesture-command-group:first-child {
+  margin-top: 2px;
+}
+
+.gesture-command {
+  min-height: 30px;
+  padding: 4px 10px;
+  border: 0;
+  border-radius: 6px;
+  text-align: start;
+  background: transparent;
+}
+
+.gesture-command.selected {
+  color: var(--flarefox-accent-text, AccentColorText);
+  background: var(--flarefox-accent, AccentColor) !important;
+}
+
+.gesture-dialog-foot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.gesture-dialog-warn {
+  flex: 1;
+  margin: 0;
+  font-size: 0.9em;
+  color: #b54708;
+}
+
+@media (max-width: 720px) {
+  .gesture-dialog-body {
+    flex-direction: column;
+  }
+  .gesture-command-list {
+    height: 220px;
+  }
+}

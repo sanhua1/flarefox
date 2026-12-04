@@ -16,7 +16,7 @@ export const GROUP_BAR_SIDES = ["right", "left"];
 
 /** Defaults follow the author's current iTab look (docs/NEWTAB-PLAN.md 1.1). */
 export const NEWTAB_DEFAULTS = Object.freeze({
-  enabled: false, // page offered as a choice in Firefox Settings → Home (off for new installs; Flarefox settings → New tab)
+  enabled: true, // page offered as a choice in Firefox Settings → Home (on for new installs since v0.7.27; Flarefox settings → New tab)
   folderGuid: "", // bookmark folder holding the groups (synced so every device uses the same folder)
 
   clockShow: true,
@@ -38,6 +38,7 @@ export const NEWTAB_DEFAULTS = Object.freeze({
   searchEngine: "", // engine name; "" = Firefox default engine
   searchEngines: [], // engines for Tab cycling + the engine menu; [] = all visible engines
   searchNewTab: true,
+  searchLineIcons: true, // engine icons as line glyphs (engine-icons.mjs) instead of the engines' own favicons
 
   iconSize: 88,
   iconShape: "round",

@@ -41,14 +41,19 @@ Flarefox is neither a new browser nor an extension. It runs in Firefox's privile
   Never discard this site".
 - **Full-page history** `about:flarefox-history` — day / month views, calendar, per-site filter, search and bulk
   delete. It can optionally take over Ctrl+H, Ctrl+Shift+H and the toolbar history button.
-- **New tab page** `about:flarefox-newtab` (optional, off by default) — a big clock with the date, a search box
+- **New tab page** `about:flarefox-newtab` (optional; offered in Firefox Settings by default, you decide whether to use it) — a big clock with the date, a search box
   (Tab switches between the engines you choose), grouped shortcut icons stored as ordinary bookmarks (so they sync
   with Firefox Sync) and a wallpaper (Bing image of the day or a web image — pick a picture and it is uploaded to a public image host for you) with blur and dim.
-  It never replaces anything by itself: enable it in Flarefox settings → New tab, then pick "Flarefox new tab page"
-  in Firefox Settings → Home for new windows and/or new tabs (you are asked once when enabling).
+  It never replaces anything by itself: pick "Flarefox new tab page" in Firefox Settings → Home for new windows
+  and/or new tabs (turn the option off in Flarefox settings → New tab if you don't want it offered).
+- **Mouse gestures** — hold the right button and draw: left / right = back / forward, up / down = previous /
+  next tab in sidebar order, a counter-clockwise circle reloads, a cross closes the tab, left-then-up / left-then-down
+  scrolls to the top / bottom. Shapes are matched by similarity, so diagonals and curves work and a rough drawing is
+  enough. Works on every page, including the new tab page and Firefox's own `about:` pages (where extensions cannot
+  run). Gestures are edited in settings by drawing them; 22 commands. Behaviour inspired by Gesturefy (no code shared).
 - **Settings page** — one Appearance page for the button layout, colors (follow your Firefox theme by default)
   and pixel-level sidebar layout, next to a live, resizable replica of the real upper-left chrome and sidebar;
-  plus discarding, history, new tab and sync options.
+  plus discarding, history, new tab, gestures and sync options.
 - **Settings sync** — when signed in to a Firefox Account, Flarefox settings travel with Firefox Sync and are
   merged per setting by modification time across your computers.
 
@@ -61,7 +66,8 @@ The UI follows Firefox's language: Chinese in a Chinese Firefox, English otherwi
 2. **If Sidebery is installed, remove it first** (Firefox menu → Add-ons and themes → Sidebery → Remove).
    Flarefox ships its own tree-tabs sidebar and the two would fight over the sidebar, so the installer stops
    when it finds Sidebery.
-3. Firefox is closed automatically during installation and reopened afterwards. It is a normal quit, so your
+3. If you use a mouse-gesture extension (e.g. Gesturefy), disable it — both would react to the same drag.
+4. Firefox is closed automatically during installation and reopened afterwards. It is a normal quit, so your
    session is saved; if Firefox is not set to "Open previous windows and tabs", use
    History → Restore Previous Session after it reopens.
 
@@ -131,8 +137,10 @@ powershell -NoProfile -ExecutionPolicy Bypass -File $env:TEMP\flarefox-install.p
 - **Settings**: right-click the upper-left area → "Flarefox Settings", or the gear at the bottom of the sidebar.
 - **History**: Ctrl+H (the takeover can be turned off in settings), or the clock button in the sidebar.
 - **Recently closed tabs**: the trash button at the bottom of the sidebar.
-- **New tab page**: Flarefox settings → New tab → enable, then choose it in Firefox Settings → Home. Its look is set
+- **New tab page**: choose it in Firefox Settings → Home (offered by default; Flarefox settings → New tab turns the option on / off). Its look is set
   with the gear in the page's corner; right-click a shortcut to edit it.
+- **Mouse gestures**: hold the right button in a page and draw, release to run. Shift + right click always gives the
+  normal context menu. Flarefox settings → Gestures lists them; click one to redraw it or pick another command.
 - **Turn Flarefox off for a while**: the master switch at the top right of the settings page (see below).
 
 ## Updating and repair

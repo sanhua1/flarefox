@@ -109,7 +109,25 @@ const S = IS_ZH
     };
 
 const VIEWS = ["day", "week", "month"];
-const LS_KEY = "zfHistoryPage";
+// Page UI state (view / scope / merge), local to this device. Not localStorage: this page runs with the
+// system principal, where localStorage throws NS_ERROR_NOT_AVAILABLE (it broke every view / scope switch).
+const UI_PREF = "flarefox.historyPage.v1";
+
+function readUiState() {
+  try {
+    return JSON.parse(Services.prefs.getStringPref(UI_PREF, "{}")) || {};
+  } catch (_) {
+    return {};
+  }
+}
+
+function saveUiState(state) {
+  try {
+    Services.prefs.setStringPref(UI_PREF, JSON.stringify(state));
+  } catch (e) {
+    console.error("[flarefox-history] save page state failed", e);
+  }
+}
 const PAGE = 500;
 
 const firstDay = (() => {
@@ -200,10 +218,7 @@ class ZfHistoryApp extends LitElement {
 
   constructor() {
     super();
-    let saved = {};
-    try {
-      saved = JSON.parse(localStorage.getItem(LS_KEY) || "{}");
-    } catch (_) {}
+    const saved = readUiState();
     this.view = VIEWS.includes(saved.view) ? saved.view : "day";
     this.anchor = Date.now();
     this.calAnchor = H.startOfMonth(Date.now());
@@ -258,10 +273,7 @@ class ZfHistoryApp extends LitElement {
 
   willUpdate(changed) {
     if (changed.has("view") || changed.has("scope") || changed.has("merge")) {
-      localStorage.setItem(
-        LS_KEY,
-        JSON.stringify({ view: this.view, scope: this.scope, merge: this.merge })
-      );
+      saveUiState({ view: this.view, scope: this.scope, merge: this.merge });
     }
     if (changed.has("view") || changed.has("anchor")) {
       if (changed.get("view") !== undefined || changed.get("anchor") !== undefined) {

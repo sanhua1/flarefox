@@ -371,7 +371,71 @@ function buildModuleForms(isZh) {
     { action: "open-newtab", label: t("预览 Flarefox 新标签页", "Preview the Flarefox new tab page"), help: "about:flarefox-newtab" },
   ];
 
-  return { discard, history, newtab, tabs, layout, look, sync };
+  const gestures = [
+    { section: t("手势", "Gestures") },
+    {
+      key: "enabled",
+      type: "toggle",
+      label: t("启用鼠标手势", "Enable mouse gestures"),
+      help: t(
+        "在网页里按住右键拖动，松开后执行对应的命令。新标签页、Firefox 设置、about: 页面里也能用。按住 Shift 再点右键 = 普通右键菜单。",
+        "Hold the right mouse button in a page, draw, release to run the command. Works on the new tab page, Firefox settings and about: pages too. Shift + right click = plain context menu."
+      ),
+    },
+    {
+      key: "gestures",
+      type: "gestures",
+      label: t("手势列表", "Gesture list"),
+      help: t("点一个手势修改它，点“+”添加；鼠标移上去点右上角 × 删除。", "Click a gesture to change it, “+” to add one; hover and click × to remove."),
+    },
+    { section: t("行为", "Behaviour") },
+    {
+      key: "threshold",
+      type: "range",
+      min: 4,
+      max: 60,
+      suffix: "px",
+      label: t("灵敏度（鼠标至少移动）", "Sensitivity (minimum movement)"),
+      help: t("鼠标每移动这么远才记录一次方向。数值越小越灵敏，但手抖时形状更容易走样。默认 15。", "The direction is sampled every N px. Smaller = more sensitive, but shaky hands distort the shape more easily. Default 15."),
+    },
+    {
+      key: "tolerance",
+      type: "range",
+      min: 5,
+      max: 50,
+      suffix: "%",
+      label: t("容差（形状允许差多少）", "Tolerance (how different a shape may be)"),
+      help: t(
+        "画得和保存的形状差多少以内还算同一个手势。太小容易认不出，太大相似的手势容易认错。默认 20。",
+        "How far a drawing may differ from the saved shape and still count. Too low misses gestures, too high confuses similar ones. Default 20."
+      ),
+    },
+    {
+      key: "wrapTabs",
+      type: "toggle",
+      label: t("上一个 / 下一个标签页到头后循环", "Previous / next tab wraps around"),
+      help: t("按侧栏里显示的顺序切换（跳过折叠起来的子标签）；关掉后到第一个 / 最后一个就停下。", "Follows the sidebar order (folded children are skipped); when off it stops at the first / last tab."),
+    },
+    { section: t("显示", "Display") },
+    { key: "trail", type: "toggle", label: t("画出手势轨迹", "Draw the gesture trail"), help: t("拖动时在网页上画出鼠标走过的线。", "Draws the mouse path over the page while you drag.") },
+    { key: "trailWidth", type: "range", min: 1, max: 12, suffix: "px", label: t("轨迹粗细", "Trail width"), enabledIf: (d) => d.trail },
+    {
+      key: "trailColor",
+      type: "color",
+      fallback: "#0a84ff",
+      label: t("轨迹颜色", "Trail colour"),
+      help: t("关闭时跟随 Flarefox 强调色。", "Off = follow the Flarefox accent colour."),
+      enabledIf: (d) => d.trail,
+    },
+    {
+      key: "showLabel",
+      type: "toggle",
+      label: t("显示手势提示", "Show the gesture hint"),
+      help: t("拖动时在网页中间显示箭头和将要执行的命令名。", "Shows the arrows and the command name in the middle of the page while you drag."),
+    },
+  ];
+
+  return { discard, history, newtab, gestures, tabs, layout, look, sync };
 }
 
 /** Render a form into `container`. `draft` is mutated through onChange(key, value). */
@@ -525,6 +589,16 @@ function renderModuleForm(container, schema, draft, onChange, onAction) {
         window.flarefoxRenderPanelChoices(controls, draft[f.key], (v) => onChange(f.key, v, true), {
           isZh: document.documentElement.lang !== "en",
           disabled,
+        });
+      }
+    } else if (f.type === "gestures") {
+      row.classList.add("-wide", "-gestures");
+      if (typeof window.flarefoxRenderGestureList === "function") {
+        window.flarefoxRenderGestureList(controls, draft[f.key], (v) => onChange(f.key, v, true), {
+          isZh: document.documentElement.lang !== "en",
+          disabled,
+          threshold: draft.threshold,
+          tolerance: draft.tolerance,
         });
       }
     } else if (f.type === "textarea") {

@@ -8,6 +8,7 @@ const DEFAULT_QUICK_ACTION_IDS = [
   "logins-button",
   "developer-button",
   "preferences-button",
+  "privatebrowsing-button",
 ];
 const DEFAULT_ROW1_ACTION_IDS = [
   "fxa-toolbar-menu-button",
@@ -68,6 +69,7 @@ const TEXT = IS_ZH
       discardTab: "标签休眠",
       historyTab: "历史记录",
       newtabTab: "新标签页",
+      gesturesTab: "手势",
       syncTab: "同步",
       syncState: {
         ok: "已登录 Firefox 账号，设置同步正常。",
@@ -155,6 +157,7 @@ const TEXT = IS_ZH
       discardTab: "Tab Unloading",
       historyTab: "History",
       newtabTab: "New tab",
+      gesturesTab: "Gestures",
       syncTab: "Sync",
       syncState: {
         ok: "Signed in to your Firefox Account; settings sync is working.",
@@ -232,13 +235,15 @@ let history = null;
 let historyDefaults = null;
 let newtab = null;
 let newtabDefaults = null;
+let gestures = null;
+let gesturesDefaults = null;
 let sync = null;
 let syncDefaults = null;
 let syncStatus = null;
 let tabs = null;
 let tabsDefaults = null;
 const MODULE_FORMS = buildModuleForms(IS_ZH);
-const TABS = ["appearance", "tabs", "discard", "history", "newtab", "sync"];
+const TABS = ["appearance", "tabs", "discard", "history", "newtab", "gestures", "sync"];
 let preview = null;
 let dragState = null;
 /** 侧栏宽度草稿（null = 未改动，应用时不触碰真实宽度）。 */
@@ -1105,6 +1110,7 @@ function renderModules() {
     else if (name === "tabs") tabs = { ...tabs, [key]: value };
     else if (name === "sync") sync = { ...sync, [key]: value };
     else if (name === "newtab") newtab = { ...newtab, [key]: value };
+    else if (name === "gestures") gestures = { ...gestures, [key]: value };
     else history = { ...history, [key]: value };
     markDirty();
     if (rerender) renderModules();
@@ -1122,6 +1128,7 @@ function renderModules() {
     ["discard", discard],
     ["history", history],
     ["newtab", newtab],
+    ["gestures", gestures],
     ["sync", sync],
   ]) {
     const box = document.querySelector(`#${name}-form`);
@@ -1155,6 +1162,7 @@ function selectTab(tab) {
     (activeTab === "discard" && !discardDefaults) ||
     (activeTab === "history" && !historyDefaults) ||
     (activeTab === "newtab" && !newtabDefaults) ||
+    (activeTab === "gestures" && !gesturesDefaults) ||
     (activeTab === "sync" && !syncDefaults);
 }
 
@@ -1207,6 +1215,9 @@ function handleClick(event) {
       renderModules();
     } else if (activeTab === "newtab") {
       newtab = { ...newtabDefaults };
+      renderModules();
+    } else if (activeTab === "gestures") {
+      gestures = JSON.parse(JSON.stringify(gesturesDefaults));
       renderModules();
     } else if (activeTab === "sync") {
       sync = { ...syncDefaults };
@@ -1271,6 +1282,7 @@ function applySettings() {
       discard,
       history,
       newtab,
+      gestures,
       sync,
       sidebarWidth: sidebarWidthDirty ? sidebarWidth : null,
       requestId: Date.now(),
@@ -1310,6 +1322,8 @@ function applyPageData(pageData) {
   historyDefaults = state.historyDefaults || null;
   newtab = state.newtab ? { ...state.newtab } : null;
   newtabDefaults = state.newtabDefaults || null;
+  gestures = state.gestures ? JSON.parse(JSON.stringify(state.gestures)) : null;
+  gesturesDefaults = state.gesturesDefaults || null;
   sync = state.sync ? { enabled: state.sync.enabled !== false } : null;
   syncDefaults = state.syncDefaults || null;
   syncStatus = state.sync?.status || null;
@@ -1411,6 +1425,7 @@ async function init() {
   document.querySelector('[data-settings-tab="discard"]').textContent = TEXT.discardTab;
   document.querySelector('[data-settings-tab="history"]').textContent = TEXT.historyTab;
   document.querySelector('[data-settings-tab="newtab"]').textContent = TEXT.newtabTab;
+  document.querySelector('[data-settings-tab="gestures"]').textContent = TEXT.gesturesTab;
   document.querySelector('[data-settings-tab="sync"]').textContent = TEXT.syncTab;
   document.querySelector("#studio-title").textContent = TEXT.studioTitle;
   document.querySelector("#studio-hint").textContent = TEXT.studioHint;

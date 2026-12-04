@@ -322,6 +322,7 @@
     "logins-button",
     "developer-button",
     "preferences-button",
+    "privatebrowsing-button",
   ];
 
   const DEFAULT_ROW1_ACTION_IDS = [
@@ -2677,7 +2678,19 @@
             const NT = loadFlarefoxModule(NEWTAB_MODULE_URL);
             return NT ? { enabled: NT.readConfig().enabled } : null;
           })(),
-          newtabDefaults: { enabled: false },
+          newtabDefaults: { enabled: true },
+          gestures: (() => {
+            const G = loadFlarefoxModule(GESTURES_MODULE_URL);
+            return G ? G.readGestureSettings() : null;
+          })(),
+          gesturesDefaults: (() => {
+            try {
+              const L = ChromeUtils.importESModule("chrome://flarefox/content/modules/gesture-logic.mjs");
+              return L.normalizeGestureSettings(null);
+            } catch (_) {
+              return null;
+            }
+          })(),
           tabs: Tabs?.readTabsSettings() || null,
           tabsDefaults: Tabs?.TABS_DEFAULTS || null,
           sidebarPanels: (() => {
@@ -2698,7 +2711,7 @@
       },
 
       async apply(payload) {
-        const { toolbarRows, row1Ids, row2Ids, appearance, discard, history, newtab, tabs, sync, sidebarWidth } =
+        const { toolbarRows, row1Ids, row2Ids, appearance, discard, history, newtab, gestures, tabs, sync, sidebarWidth } =
           JSON.parse(String(payload || "{}"));
         if (Array.isArray(toolbarRows)) saveToolbarRows(toolbarRows);
         else if (Array.isArray(row1Ids)) saveToolbarRows([row1Ids, row2Ids || []]);
@@ -2710,6 +2723,7 @@
         if (appearance) await saveFlarefoxAppearance(appearance);
         if (discard) loadFlarefoxModule(DISCARD_MODULE_URL)?.saveDiscardSettings(discard);
         if (history) loadFlarefoxModule(HISTORY_MODULE_URL)?.saveHistorySettings(history);
+        if (gestures) loadFlarefoxModule(GESTURES_MODULE_URL)?.saveGestureSettings(gestures);
         if (newtab && typeof newtab.enabled === "boolean") {
           const NT = loadFlarefoxModule(NEWTAB_MODULE_URL);
           const wasEnabled = !!NT?.readConfig().enabled;
@@ -3576,6 +3590,15 @@
     }
   }
 
+  /** 鼠标手势（FlarefoxGestures.sys.mjs，v0.7.30）：在窗口捕获阶段监听网页区域的右键拖动。 */
+  function bindGestures() {
+    try {
+      loadFlarefoxModule(GESTURES_MODULE_URL)?.initGestures(win, { isZh: IS_ZH });
+    } catch (e) {
+      logAlways("gestures", e);
+    }
+  }
+
   /** 取得（必要时创建）挂在 #mainPopupSet 下的弹出菜单。 */
   function getActionPopup(id, onShowing) {
     let popup = $(id);
@@ -3808,6 +3831,7 @@
   const PANELS_MODULE_URL = "chrome://flarefox/content/modules/FlarefoxPanels.sys.mjs";
   const NEWTAB_MODULE_URL = "chrome://flarefox/content/modules/FlarefoxNewTab.sys.mjs";
   const URLBAR_FULL_MODULE_URL = "chrome://flarefox/content/modules/FlarefoxUrlbarFull.sys.mjs";
+  const GESTURES_MODULE_URL = "chrome://flarefox/content/modules/FlarefoxGestures.sys.mjs";
   const SIDEBERY_MARK_RULE = {
     selector: '.Tab[data-discarded="true"] .title::before',
     cssVar: "content",
@@ -4217,6 +4241,7 @@
       applyFlarefoxAppearance();
       layout("boot");
       bindUrlbarFullView();
+      bindGestures();
       watchSidebar();
       bindTabSync();
       bindFlarefoxModules();

@@ -64,13 +64,13 @@ export const TABS_DEFAULTS = Object.freeze({
   showCloseTreeBtn: true, // 有子标签的行在关闭按钮左边多一个“关闭此标签及全部子标签”按钮（显示时机同关闭按钮）
   middleClickClose: true,
   blankDblClick: "root", // 双击侧栏空白处："root"（末尾新建顶级标签，默认）| "child"（当前标签的子标签，v0.7.22 及以前）| "none"
-  newTabBtnPos: "inline", // "inline"（紧跟最后一个标签）| "bottom"（固定在搜索框上方）
+  newTabBtnPos: "bottom", // "inline"（紧跟最后一个标签）| "bottom"（固定在搜索框上方，v0.7.27 起默认）
   // 新建标签按钮："child"（当前标签的子标签，v0.7.15 及以前的行为）| "root"（列表末尾的顶级标签）| "both"（两个按钮各占一半，默认）
   newTabBtnMode: "both",
   hoverPreview: true, // 鼠标悬停标签显示网页缩略图预览（FlarefoxTabPreview.sys.mjs）
   hoverPreviewDelay: 500, // 毫秒
   // 侧栏顶栏的面板按钮（顺序 = 显示顺序）；键的含义见 sidebar/panel-logic.mjs，标签页始终显示
-  topPanels: "tabs,bookmarks",
+  topPanels: "tabs,bookmarks,passwords,syncedtabs,history",
   // ---- 侧栏精细外观（像素；未保存过时由旧的 fontSize / density 预设换算）----
   fontSizePx: 13,
   titleWeight: "400", // "300" | "400" | "500" | "600"

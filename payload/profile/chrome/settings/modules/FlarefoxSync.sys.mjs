@@ -33,6 +33,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
   DISCARD_DEFAULTS: "chrome://flarefox/content/modules/FlarefoxDiscard.sys.mjs",
   HISTORY_DEFAULTS: "chrome://flarefox/content/modules/FlarefoxHistory.sys.mjs",
   NEWTAB_DEFAULTS: "chrome://flarefox/content/newtab/newtab-config.mjs",
+  GESTURES_DEFAULTS: "chrome://flarefox/content/modules/gesture-logic.mjs",
 });
 
 export const SYNC_ENABLED_PREF = "flarefox.sync.enabled"; // 本机开关，默认 true，不同步
@@ -89,6 +90,8 @@ const SPECS = [
   // 新标签页：设置逐字段；卡片/分组样式以书签 guid 为字段（删除写 null 墓碑），分组与图标本身走书签同步
   { pref: "flarefox.newtab.v1", group: "newtab", mode: "object", defaults: () => lazy.NEWTAB_DEFAULTS },
   { pref: "flarefox.newtab.styles.v1", group: "newtabStyles", mode: "object" },
+  // 鼠标手势：设置逐字段；手势列表 gestures 是一个字段（整张表一起同步）
+  { pref: "flarefox.gestures.v1", group: "gestures", mode: "object", defaults: () => lazy.GESTURES_DEFAULTS },
 ];
 const SPEC_BY_GROUP = new Map(SPECS.map((s) => [s.group, s]));
 /** 旧版（v0.7.0）直接同步的 pref：需要撤销其控制 pref。 */

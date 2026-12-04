@@ -541,6 +541,32 @@ function cacheName(key) {
   return fnv(0x811c9dc5) + fnv(0x01234567) + ".img";
 }
 
+// "Baked" wallpaper: the last screen-sized (and blurred) rendering of the image wallpaper, so a new tab can show it
+// without decoding the original (a 5600×3200 JPEG took ~300 ms per tab). One file; what it was made from is kept in
+// the local pref: { key, size: "WxH:blur" }.
+const BAKED_FILE = "baked.jpg";
+
+/** The baked rendering of wallpaper `key`, or null: { bytes, size }. */
+export async function readBakedWallpaper(key) {
+  try {
+    const meta = readJsonPref(NEWTAB_LOCAL_PREF).baked;
+    if (!meta || meta.key !== key) return null;
+    const path = PathUtils.join(cacheDir(), BAKED_FILE);
+    if (!(await IOUtils.exists(path))) return null;
+    return { bytes: await IOUtils.read(path), size: String(meta.size || "") };
+  } catch {
+    return null;
+  }
+}
+
+export async function writeBakedWallpaper(key, size, bytes) {
+  const dir = cacheDir();
+  await IOUtils.makeDirectory(dir, { ignoreExisting: true });
+  await IOUtils.write(PathUtils.join(dir, BAKED_FILE), bytes);
+  const raw = readJsonPref(NEWTAB_LOCAL_PREF);
+  Services.prefs.setStringPref(NEWTAB_LOCAL_PREF, JSON.stringify({ ...raw, baked: { key, size } }));
+}
+
 /** Cached bytes for a wallpaper key (URL or "local"), or null. */
 export async function readWallpaperCache(key) {
   try {

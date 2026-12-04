@@ -202,6 +202,7 @@ export async function openSettingsDrawer(context) {
       toggle(S.show, "searchShow", c),
       await engineSelect(c),
       await engineChecklist(c),
+      toggle(S.searchLineIcons, "searchLineIcons", c),
       toggle(S.searchNewTab, "searchNewTab", c),
       range(S.width, "searchWidth", c, 280, 1400, 10),
       range(S.height, "searchHeight", c, 30, 72),

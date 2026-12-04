@@ -9,7 +9,7 @@
  * machines with different extensions doesn't lose them.
  */
 
-export const DEFAULT_TOP_PANELS = "tabs,bookmarks";
+export const DEFAULT_TOP_PANELS = "tabs,bookmarks,passwords,syncedtabs,history";
 export const TABS_KEY = "tabs";
 
 /** "a, b,,a" → ["tabs", "a", "b"]: trimmed, deduplicated, "tabs" always present (first if missing). */
