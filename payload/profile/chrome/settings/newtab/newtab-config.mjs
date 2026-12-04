@@ -34,6 +34,7 @@ export const NEWTAB_DEFAULTS = Object.freeze({
   searchHeight: 46,
   searchRadius: 23,
   searchOpacity: 0.5,
+  searchColor: "", // search box background; "" = follow the Flarefox theme (toolbar background + text colours)
   searchEngine: "", // engine name; "" = Firefox default engine
   searchEngines: [], // engines for Tab cycling + the engine menu; [] = all visible engines
   searchNewTab: true,
@@ -93,6 +94,7 @@ const ENUMS = {
 };
 
 const COLOR_FIELDS = ["clockColor", "labelColor", "wallpaperColor"];
+const OPTIONAL_COLOR_FIELDS = ["searchColor"]; // "" is a valid value (= follow the theme)
 
 /** "#fff" → "#ffffff", "#ABCDEF80" → "#abcdef80"; rgb()/rgba()/hsl() kept as-is; anything else → null. */
 export function normalizeColor(value) {
@@ -147,6 +149,8 @@ export function normalizeNewtabConfig(raw) {
       next = ENUMS[key].includes(value) ? value : null;
     } else if (COLOR_FIELDS.includes(key)) {
       next = normalizeColor(value);
+    } else if (OPTIONAL_COLOR_FIELDS.includes(key)) {
+      next = value === "" ? "" : normalizeColor(value);
     } else if (Array.isArray(def)) {
       next = Array.isArray(value)
         ? [...new Set(value.filter((v) => typeof v === "string" && v.trim()).map((v) => v.trim().slice(0, 100)))].slice(0, 30)

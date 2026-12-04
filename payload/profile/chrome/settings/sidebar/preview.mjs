@@ -15,6 +15,7 @@ import {
   createPinnedItem,
   updatePinnedItem,
   applyTabsSettingsToRoot,
+  localizeNewTabButtons,
 } from "chrome://flarefox/content/sidebar/tab-row.mjs";
 import { renderPanelPills, markSelectedPill } from "chrome://flarefox/content/sidebar/panel-bar.mjs";
 import { visibleTopPanels } from "chrome://flarefox/content/sidebar/panel-logic.mjs";
@@ -26,12 +27,15 @@ const STRINGS = {
     foldAll: "折叠 / 展开全部层级",
     settings: "Flarefox 设置",
     newTab: "新标签页",
+    newTabChild: "新建子标签页（放在当前标签之下）",
+    newTabRoot: "在末尾新建顶级标签页",
     searchPh: "搜索…",
     clearSearch: "清除搜索",
     sync: "同步",
     recentlyClosed: "最近关闭的标签页",
     history: "历史记录",
     close: "关闭标签页",
+    closeTree: "关闭此标签页及全部子标签页",
     fold: "折叠 / 展开子标签",
     mute: "静音 / 取消静音",
     dropChildBadge: "↳ 子级",
@@ -43,12 +47,15 @@ const STRINGS = {
     foldAll: "Collapse / expand all branches",
     settings: "Flarefox Settings",
     newTab: "New Tab",
+    newTabChild: "New child tab (under the current tab)",
+    newTabRoot: "New top-level tab at the end",
     searchPh: "Search…",
     clearSearch: "Clear search",
     sync: "Sync",
     recentlyClosed: "Recently closed tabs",
     history: "History",
     close: "Close tab",
+    closeTree: "Close this tab and all its child tabs",
     fold: "Collapse / expand branch",
     mute: "Mute / unmute tab",
     dropChildBadge: "↳ Child",
@@ -210,9 +217,7 @@ function localizeShell() {
   $("panel-pill").title = str.tabs;
   $("panel-pill-bookmarks").title = str.bookmarks;
   $("btn-fold-all").title = str.foldAll;
-  $("btn-top-settings").title = str.settings;
-  $("inline-new-tab").title = str.newTab;
-  $("bottom-new-tab").title = str.newTab;
+  localizeNewTabButtons(document, str);
   $("search-input").placeholder = str.searchPh;
   $("search-clear").title = str.clearSearch;
   $("btn-sync").title = str.sync;
@@ -357,9 +362,22 @@ function bindInteractions() {
       render();
       return;
     }
-    if (e.target.closest?.("#inline-new-tab, #bottom-new-tab")) {
+    const newBtn = e.target.closest?.("#inline-new-tab [data-new-tab], #bottom-new-tab [data-new-tab]");
+    if (newBtn) {
       const id = `n${Date.now()}`;
-      demo.push({ id, parentId: "", zh: "", en: "", url: "" });
+      const tab = { id, parentId: "", zh: "", en: "", url: "" };
+      const cur = demo.find((t) => t.active && !t.pinned);
+      if (newBtn.dataset.newTab === "child" && cur) {
+        // 与真实侧栏一致：子标签放在当前标签整棵子树的末尾
+        const sub = new Set([cur.id]);
+        let at = demo.indexOf(cur) + 1;
+        while (at < demo.length && sub.has(demo[at].parentId)) sub.add(demo[at++].id);
+        tab.parentId = cur.id;
+        cur.folded = false;
+        demo.splice(at, 0, tab);
+      } else {
+        demo.push(tab);
+      }
       setActive(id);
       rebuildModel();
       render();

@@ -3,10 +3,12 @@
 
 import { NEWTAB_PREF, NEWTAB_STYLES_PREF } from "./newtab-config.mjs";
 import { formatClock, formatDateLine, msUntilNextTick } from "./clock-logic.mjs";
-import { resolveCardIcon, tileTextScale, gridGeometry, groupIconKey, GROUP_ICONS } from "./icon-logic.mjs";
+import { matchLibraryIcon, luminance } from "./icon-library.mjs";
+import { resolveCardIcon, faviconLook, tileTextScale, gridGeometry, groupIconKey, GROUP_ICONS } from "./icon-logic.mjs";
 import { S, IS_ZH } from "./newtab-strings.mjs";
 import { h, toast, openMenu, closeMenu, openDialog, getSearchService } from "./newtab-ui.mjs";
 import { openSettingsDrawer, closeSettingsDrawer } from "./newtab-settings.mjs";
+import { uploadImage, releaseImage, providerLabel } from "chrome://flarefox/content/modules/image-host.mjs";
 
 const Data = ChromeUtils.importESModule("chrome://flarefox/content/modules/FlarefoxNewTab.sys.mjs");
 const { SearchSuggestionController } = ChromeUtils.importESModule(
@@ -21,6 +23,7 @@ const state = {
   folderGuid: "",
   current: "", // active group guid
   engine: null,
+  iconIndex: null, // icon library index (Data.getIconIndex), null until loaded / offline
 };
 const isPrivate = PrivateBrowsingUtils.isContentWindowPrivate(window);
 
@@ -42,6 +45,14 @@ function applyConfig() {
   r.setProperty("--search-height", c.searchHeight + "px");
   r.setProperty("--search-radius", c.searchRadius + "px");
   r.setProperty("--search-opacity", c.searchOpacity);
+  // search box colour: "" = the Flarefox theme (CSS fallbacks to --flarefox-bg / -fg); a custom colour gets a readable text colour
+  if (c.searchColor) {
+    r.setProperty("--search-bg", c.searchColor.slice(0, 7));
+    r.setProperty("--search-fg", luminance(c.searchColor.slice(0, 7)) > 0.45 ? "#1d1d22" : "#ffffff");
+  } else {
+    r.removeProperty("--search-bg");
+    r.removeProperty("--search-fg");
+  }
   r.setProperty("--icon-size", c.iconSize + "px");
   r.setProperty("--icon-radius", SHAPE_RADIUS[c.iconShape]);
   r.setProperty("--icon-opacity", c.iconOpacity);
@@ -87,17 +98,93 @@ function tickClock() {
 // ---------------------------------------------------------------------------
 
 let wallKey = null;
-let wallBlobUrl = "";
+// Image wallpapers are blurred ONCE into a canvas (bakeWallpaper) instead of a CSS `filter: blur()` on a full-screen
+// element: WebRender re-runs a CSS blur every frame anything on the page changes, which made the settings drawer's
+// live preview stutter (2026-12-04).
+let wallImage = null; // ImageBitmap | HTMLImageElement of the current image wallpaper
+let bakedKey = "";
+let bakeTimer = 0;
+
+function wallCanvas() {
+  let canvas = $("wall-canvas");
+  if (!canvas) {
+    canvas = h("canvas", { id: "wall-canvas" });
+    $("wallpaper").append(canvas);
+  }
+  return canvas;
+}
+
+function dropWallImage() {
+  wallImage?.close?.();
+  wallImage = null;
+  bakedKey = "";
+  $("wall-canvas")?.remove();
+}
 
 function setWallBackground(css) {
+  dropWallImage();
   $("wallpaper").style.setProperty("--wall-bg", css);
   $("wallpaper").classList.remove("loading");
 }
 
-function showBytes(bytes, type) {
-  if (wallBlobUrl) URL.revokeObjectURL(wallBlobUrl);
-  wallBlobUrl = URL.createObjectURL(new Blob([bytes], { type }));
-  setWallBackground(`center / cover no-repeat url("${wallBlobUrl}")`);
+/** Draw wallImage blurred and "cover"-fitted into the canvas; skipped when size / blur did not change. */
+function bakeWallpaper() {
+  clearTimeout(bakeTimer);
+  if (!wallImage) return;
+  const dpr = window.devicePixelRatio || 1;
+  const w = Math.max(1, Math.round(window.innerWidth * dpr));
+  const ht = Math.max(1, Math.round(window.innerHeight * dpr));
+  const blur = state.config.wallpaperBlur * dpr;
+  const key = `${w}x${ht}:${blur}`;
+  if (key === bakedKey) return;
+  bakedKey = key;
+  const canvas = wallCanvas();
+  canvas.width = w;
+  canvas.height = ht;
+  const ctx = canvas.getContext("2d");
+  // inflate the drawn area so the blur does not fade in from transparent edges (the old CSS used inset: -2.5 × blur)
+  const pad = blur * 2.5;
+  const iw = wallImage.naturalWidth || wallImage.width;
+  const ih = wallImage.naturalHeight || wallImage.height;
+  const scale = Math.max((w + pad * 2) / iw, (ht + pad * 2) / ih);
+  const dw = iw * scale;
+  const dh = ih * scale;
+  ctx.clearRect(0, 0, w, ht);
+  ctx.filter = blur > 0 ? `blur(${blur}px)` : "none";
+  ctx.drawImage(wallImage, (w - dw) / 2, (ht - dh) / 2, dw, dh);
+  ctx.filter = "none";
+}
+
+/** Re-bake soon (slider drags / window resizes fire in bursts). */
+function scheduleBake() {
+  if (!wallImage) return;
+  clearTimeout(bakeTimer);
+  bakeTimer = setTimeout(bakeWallpaper, 60);
+}
+
+function showImage(img) {
+  wallImage?.close?.();
+  wallImage = img;
+  bakedKey = "";
+  bakeWallpaper();
+  $("wallpaper").style.removeProperty("--wall-bg");
+  $("wallpaper").classList.remove("loading");
+}
+
+async function showBytes(bytes, type) {
+  const key = wallKey;
+  const img = await createImageBitmap(new Blob([bytes], { type }));
+  if (wallKey !== key) return img.close();
+  showImage(img);
+}
+
+/** Last resort for a URL that could not be downloaded: let the image loader fetch it (not cached). */
+async function showUrlDirect(url) {
+  const key = wallKey;
+  const img = new Image();
+  img.src = url;
+  await img.decode();
+  if (wallKey === key) showImage(img);
 }
 
 async function downloadAndCache(key, url) {
@@ -132,10 +219,11 @@ async function applyWallpaper() {
           : c.wallpaperType === "color"
             ? "color:" + c.wallpaperColor
             : "theme";
-  if (key === wallKey) return;
+  if (key === wallKey) return scheduleBake(); // same image: maybe a new blur radius
   wallKey = key;
   const el = $("wallpaper");
   if (key === "theme" || (c.wallpaperType === "url" && !c.wallpaperUrl)) {
+    dropWallImage();
     el.style.removeProperty("--wall-bg");
     el.classList.remove("loading");
     return;
@@ -160,18 +248,66 @@ async function applyWallpaper() {
   } catch (e) {
     console.warn("[newtab] wallpaper failed", e);
     // last resort: let the browser load the URL directly (not cached)
-    if (wallKey === key && !fetchKey.startsWith("bing:")) setWallBackground(`center / cover no-repeat url("${key.replace(/"/g, "%22")}")`);
-    else if (wallKey === key) setWallBackground(c.wallpaperColor);
+    if (wallKey === key && !fetchKey.startsWith("bing:")) {
+      await showUrlDirect(key).catch(() => wallKey === key && setWallBackground(c.wallpaperColor));
+    } else if (wallKey === key) setWallBackground(c.wallpaperColor);
   }
 }
 
-/** Local image chosen in the settings drawer. */
-export async function setLocalWallpaper(file) {
-  const bytes = new Uint8Array(await file.arrayBuffer());
-  await Data.writeWallpaperCache("local", bytes, file.type || "image/jpeg");
-  wallKey = null;
-  Data.saveConfig({ wallpaperType: "local" });
-  applyWallpaper();
+// ---------------------------------------------------------------------------
+// Uploaded images (modules/image-host.mjs, DECISIONS #25): nothing stays a local-only file, only the link syncs
+// ---------------------------------------------------------------------------
+
+/** Is `url` still used by the wallpaper or a shortcut (other than `exceptGuid`)? */
+function imageInUse(url, exceptGuid = "") {
+  if (!url) return false;
+  if (Data.readConfig().wallpaperUrl === url) return true;
+  return Object.entries(Data.readStyles()).some(([guid, st]) => guid !== exceptGuid && st?.src === url);
+}
+
+/** Delete an image Flarefox uploaded once nothing uses it any more (other devices see the same synced data). */
+function releaseIfUnused(url, exceptGuid = "") {
+  if (url && !imageInUse(url, exceptGuid)) releaseImage(url);
+}
+
+/** Upload a picked file with a toast; resolves to the direct link (throws on failure, after telling the user). */
+async function uploadWithToast(file) {
+  toast(S.uploading(providerLabel()), 60000);
+  try {
+    const { url } = await uploadImage(file);
+    toast(S.uploaded);
+    return url;
+  } catch (e) {
+    console.warn("[newtab] upload failed", e);
+    toast(S.uploadFailed(String(e?.message || e)), 6000);
+    throw e;
+  }
+}
+
+/** Wallpaper picked in the settings drawer: upload it, use the link everywhere, delete the replaced upload. */
+export async function uploadWallpaper(file) {
+  const old = Data.readConfig().wallpaperUrl;
+  const url = await uploadWithToast(file);
+  // the bytes are already here: seed the wallpaper cache instead of downloading them again
+  await Data.writeWallpaperCache(url, new Uint8Array(await file.arrayBuffer()), file.type || "image/jpeg");
+  Data.saveConfig({ wallpaperUrl: url, wallpaperType: "url" });
+  if (old !== url) releaseIfUnused(old);
+  return url;
+}
+
+/** v0.7.19 and older kept a "local image" wallpaper only on this device → upload it once and switch to its link. */
+async function migrateLocalWallpaper() {
+  if (state.config.wallpaperType !== "local") return;
+  const cached = await Data.readWallpaperCache("local");
+  if (!cached) return; // another device: the device that has the image migrates it, the link then syncs here
+  try {
+    const { url } = await uploadImage(new Blob([cached.bytes], { type: cached.type }));
+    await Data.writeWallpaperCache(url, cached.bytes, cached.type);
+    Data.saveConfig({ wallpaperUrl: url, wallpaperType: "url" });
+    toast(S.wallMigrated);
+  } catch (e) {
+    console.warn("[newtab] local wallpaper migration failed (retried on the next page)", e);
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -193,7 +329,8 @@ async function refreshEngine() {
   const icon = await state.engine?.getIconURL?.(32);
   $("engine-icon").src = icon || "chrome://global/skin/icons/search-glass.svg";
   $("engine-btn").title = state.engine?.name || "";
-  $("search-input").placeholder = state.engine ? S.searchWith(state.engine.name) : S.searchPh;
+  // no placeholder text (the engine icon says enough); keep the name for screen readers
+  $("search-input").setAttribute("aria-label", state.engine ? S.searchWith(state.engine.name) : S.searchPh);
 }
 
 /** Engines offered by Tab cycling and the engine menu: the user's list (searchEngines), or all when empty. */
@@ -399,31 +536,47 @@ function layoutGrid() {
   r.setProperty("--cell-width", geo.cellWidth + "px");
 }
 
+/** RGBA of an image scaled to 32×32 (for faviconLook). */
+function samplePixels(img) {
+  const c = document.createElement("canvas");
+  c.width = c.height = 32;
+  const ctx = c.getContext("2d", { willReadFrequently: true });
+  ctx.drawImage(img, 0, 0, 32, 32);
+  return ctx.getImageData(0, 0, 32, 32).data;
+}
+
 /** Tile: starts as the text tile and swaps in an image only after a real one loaded → never a blank tile. */
 function tileFor(item) {
-  const icon = resolveCardIcon(item, item.style);
+  const icon = resolveCardIcon(item, item.style, state.iconIndex);
   const tile = h("div", { class: "tile" });
   const text = h("span", { class: "tile-text" }, icon.text);
   text.style.fontSize = `calc(var(--icon-size) * ${tileTextScale(icon.text)})`;
   tile.style.setProperty("--tile-bg", icon.bg);
   tile.append(text);
+  const show = (img, fit, bg) => {
+    img.alt = "";
+    img.draggable = false;
+    img.className = fit === "cover" ? "" : fit; // glyph / logo / favicon: sized in newtab.css
+    tile.replaceChildren(img);
+    tile.style.setProperty("--tile-bg", bg || "transparent");
+  };
   let i = 0;
   const next = () => {
     if (i >= icon.images.length) return;
-    const src = icon.images[i++];
-    const favicon = src.startsWith("page-icon:");
+    const cand = icon.images[i++];
     const img = new Image();
     img.onload = () => {
+      if (cand.fit !== "favicon") return show(img, cand.fit, cand.bg);
       // page-icon: answers with Firefox's generic 16px globe when nothing is cached → treat as missing
-      if (favicon && img.naturalWidth <= 16) return next();
-      img.alt = "";
-      img.draggable = false;
-      if (favicon) img.className = "favicon";
-      tile.replaceChildren(img);
-      tile.style.setProperty("--tile-bg", favicon ? "#fff" : icon.imageBg || "transparent");
+      if (img.naturalWidth <= 16) return next();
+      let look = { fit: "favicon", bg: "#ffffff" };
+      try {
+        look = faviconLook(samplePixels(img), 32, img.naturalWidth);
+      } catch {}
+      show(img, look.fit, look.bg);
     };
     img.onerror = next;
-    img.src = favicon ? src + "#size=64" : src;
+    img.src = cand.fit === "favicon" ? cand.src + "#size=128" : cand.src;
   };
   next();
   return tile;
@@ -538,7 +691,14 @@ function cardMenu(e, item, group) {
       ? [{ label: S.moveTo, sub: state.groups.filter((x) => x.guid !== group.guid).map((x) => ({ label: x.title, run: () => Data.moveItem(item.guid, x.guid, -1) })) }]
       : []),
     "-",
-    { label: S.remove, danger: true, run: () => Data.removeItem(item.guid) },
+    {
+      label: S.remove,
+      danger: true,
+      run: async () => {
+        await Data.removeItem(item.guid);
+        releaseIfUnused(item.style?.src, item.guid);
+      },
+    },
   ]);
 }
 
@@ -579,12 +739,38 @@ function editItemDialog(item, group) {
     ["image", S.kindImage],
   ];
   const seg = h("div", { class: "seg" });
+  const libHint = h("p", { class: "hint" });
   let kind = style.kind;
   let bgTouched = !!style.bg;
   bg.addEventListener("input", () => (bgTouched = true));
   const textRow = h("label", { class: "field" }, [h("span", {}, S.tileText), text]);
   const bgRow = h("div", { class: "row-ctl" }, [h("span", {}, S.tileBg), bg]);
-  const srcRow = h("label", { class: "field" }, [h("span", {}, S.imageUrl), src, h("p", { class: "hint" }, S.imageHint)]);
+  // upload instead of pasting a link: the file goes to the image host, its direct link fills the field
+  const file = h("input", { type: "file", accept: "image/*", hidden: true });
+  const uploadBtn = h("button", { class: "btn", type: "button" }, S.uploadImage);
+  let uploadedHere = ""; // uploaded in this dialog and not saved yet → deleted again on cancel
+  uploadBtn.addEventListener("click", () => file.click());
+  file.addEventListener("change", async () => {
+    const f = file.files?.[0];
+    file.value = "";
+    if (!f) return;
+    uploadBtn.disabled = true;
+    try {
+      const url = await uploadWithToast(f);
+      if (uploadedHere && uploadedHere !== url) releaseImage(uploadedHere);
+      uploadedHere = url;
+      src.value = url;
+      refresh();
+    } catch {
+    } finally {
+      uploadBtn.disabled = false;
+    }
+  });
+  const srcRow = h("div", { class: "field" }, [
+    h("span", {}, S.imageUrl),
+    h("div", { class: "src-row" }, [src, uploadBtn, file]),
+    h("p", { class: "hint" }, S.imageHint(providerLabel())),
+  ]);
   const current = () => ({
     kind,
     text: text.value.trim(),
@@ -595,6 +781,9 @@ function editItemDialog(item, group) {
     seg.querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.kind === kind));
     textRow.hidden = kind === "image";
     srcRow.hidden = kind !== "image";
+    const lib = kind === "auto" ? matchLibraryIcon(url.value.trim(), state.iconIndex) : null;
+    libHint.textContent = lib ? S.libraryHint(lib.source === "simple-icons" ? "Simple Icons" : "dashboard-icons", lib.name) : "";
+    libHint.hidden = !lib;
     const fake = { title: title.value || url.value, url: url.value, style: current() };
     preview.replaceChildren(tileFor(fake), h("div", {}, [h("div", {}, fake.title || "—"), h("div", { class: "hint" }, url.value)]));
   };
@@ -615,7 +804,7 @@ function editItemDialog(item, group) {
       preview,
       h("label", { class: "field" }, [h("span", {}, S.url), url]),
       h("label", { class: "field" }, [h("span", {}, S.titleLabel), title]),
-      h("div", { class: "field" }, [h("span", {}, S.iconKind), seg]),
+      h("div", { class: "field" }, [h("span", {}, S.iconKind), seg, libHint]),
       textRow,
       bgRow,
       srcRow,
@@ -633,10 +822,16 @@ function editItemDialog(item, group) {
       const t = title.value.trim() || u.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "");
       const st = current();
       const styleToSave = st.kind === "auto" && !st.text && !st.bg ? null : st;
+      const oldSrc = item?.style?.src || "";
       if (item) await Data.updateItem(item.guid, { title: t, url: u, style: styleToSave });
       else await Data.addItem(group.guid, { title: t, url: u, style: styleToSave });
+      const newSrc = styleToSave?.src || "";
+      if (oldSrc && oldSrc !== newSrc) releaseIfUnused(oldSrc);
+      if (uploadedHere && uploadedHere !== newSrc) releaseIfUnused(uploadedHere);
+      uploadedHere = "";
       return true;
     },
+    onCancel: () => uploadedHere && releaseIfUnused(uploadedHere),
     focus: item ? title : url,
   });
 }
@@ -707,17 +902,36 @@ const prefObserver = {
   },
 };
 
+/** Settings drawer: show a change at once; the pref write (and the observer's re-apply) follows debounced. */
+function preview(patch) {
+  const prevEngine = state.config.searchEngine;
+  state.config = { ...state.config, ...patch };
+  applyConfig();
+  if (prevEngine !== state.config.searchEngine) refreshEngine();
+}
+
 async function main() {
   applyConfig();
+  migrateLocalWallpaper();
   bindSearch();
   refreshEngine();
   await reloadGroups();
+  Data.getIconIndex().then((index) => {
+    if (!index) return;
+    state.iconIndex = index;
+    renderGrid();
+  });
   $("group-add").addEventListener("click", () => editGroupDialog(null));
   $("group-add").title = S.newGroup;
   $("settings-btn").title = S.settings;
-  $("settings-btn").addEventListener("click", () => openSettingsDrawer({ Data, setLocalWallpaper }));
+  $("settings-btn").addEventListener("click", () => openSettingsDrawer({ Data, uploadWallpaper, preview }));
   window.addEventListener("wheel", onWheel, { passive: true });
-  window.addEventListener("resize", layoutGrid);
+  // ResizeObserver, not window "resize": a page loaded in a background / hidden tab starts at 300×150 and does not
+  // always get a resize event when it is laid out for real (the wallpaper stayed a stretched 450×225 bitmap)
+  new ResizeObserver(() => {
+    layoutGrid();
+    scheduleBake();
+  }).observe(document.documentElement);
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape") {
       closeMenu();
@@ -732,10 +946,10 @@ async function main() {
     Services.prefs.removeObserver(NEWTAB_PREF, prefObserver);
     Services.prefs.removeObserver(NEWTAB_STYLES_PREF, prefObserver);
     clearTimeout(clockTimer);
-    if (wallBlobUrl) URL.revokeObjectURL(wallBlobUrl);
+    dropWallImage();
   });
   // diagnostics hook for tools/checks
-  window.flarefoxNewTab = { state, reloadGroups, applyConfig };
+  window.flarefoxNewTab = { state, reloadGroups, applyConfig, uploadWallpaper };
 }
 
 main().catch((e) => console.error("[newtab] init failed", e));

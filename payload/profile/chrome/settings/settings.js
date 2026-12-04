@@ -683,7 +683,7 @@ const LAYOUT_KEYS = [
 ];
 
 // 「外观」页重置时一并恢复的侧栏元素选项（与 MODULE_FORMS.look 对应）
-LAYOUT_KEYS.push("treeLineElbow", "maxDepth", "showTreeLines", "showCloseBtn", "newTabBtnPos", "topPanels");
+LAYOUT_KEYS.push("treeLineElbow", "maxDepth", "showTreeLines", "showCloseBtn", "showCloseTreeBtn", "newTabBtnPos", "newTabBtnMode", "topPanels");
 
 /* ---------- 实时预览：模拟窗口（头部四行 + 侧栏 iframe + 分隔条） ----------
  * 头部按浏览器实测数据（state.preview.metrics）绘制；侧栏身体是 sidebar/preview.html，

@@ -28,9 +28,11 @@ Flarefox is neither a new browser nor an extension. It runs in Firefox's privile
 
 - **Upper-left layout** — back / forward / reload, the URL bar, downloads and extension buttons live in one
   compact upper-left block. No full-width toolbar across the top; the screen belongs to the page.
+  Clicking the narrow URL bar shows the whole address wrapped over several lines, with its query parameters
+  listed one per line — tracking parameters (utm_*, fbclid …) are marked and can be removed before copying.
 - **Native tree-tabs sidebar** — built-in tree tabs (nesting, collapsing, dragging whole subtrees, pinned tabs,
-  search, recently closed) working directly on Firefox's own tab data: no extension sandbox, no startup flicker,
-  and the tree survives restarts.
+  search, recently closed, closing a tab together with all its child tabs) working directly on Firefox's own tab
+  data: no extension sandbox, no startup flicker, and the tree survives restarts.
 - **Bookmarks panel in the sidebar** — switch between tabs and bookmarks from the sidebar top bar (or Ctrl+B).
   It uses Firefox's own bookmarks with the native context menu, editing and drag-and-drop; tabs can be dragged
   straight into bookmarks.
@@ -41,7 +43,7 @@ Flarefox is neither a new browser nor an extension. It runs in Firefox's privile
   delete. It can optionally take over Ctrl+H, Ctrl+Shift+H and the toolbar history button.
 - **New tab page** `about:flarefox-newtab` (optional, off by default) — a big clock with the date, a search box
   (Tab switches between the engines you choose), grouped shortcut icons stored as ordinary bookmarks (so they sync
-  with Firefox Sync) and a wallpaper (Bing image of the day, a web image or a local image) with blur and dim.
+  with Firefox Sync) and a wallpaper (Bing image of the day or a web image — pick a picture and it is uploaded to a public image host for you) with blur and dim.
   It never replaces anything by itself: enable it in Flarefox settings → New tab, then pick "Flarefox new tab page"
   in Firefox Settings → Home for new windows and/or new tabs (you are asked once when enabling).
 - **Settings page** — one Appearance page for the button layout, colors (follow your Firefox theme by default)

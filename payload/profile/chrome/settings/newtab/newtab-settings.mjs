@@ -5,18 +5,24 @@ import { NEWTAB_DEFAULTS } from "./newtab-config.mjs";
 import { S } from "./newtab-strings.mjs";
 import { h, getSearchService } from "./newtab-ui.mjs";
 
-let ctx = null; // { Data, setLocalWallpaper }
+let ctx = null; // { Data, uploadWallpaper, preview }
 let saveTimer = 0;
 let pending = {};
 
+// The page previews a change at once (ctx.preview); the synced pref is written once the user pauses — every write
+// also wakes FlarefoxSync and every other open new tab page.
 function save(patch) {
   Object.assign(pending, patch);
+  ctx.preview?.(patch);
   clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => {
-    const p = pending;
-    pending = {};
-    ctx.Data.saveConfig(p);
-  }, 80);
+  saveTimer = setTimeout(flushSave, 250);
+}
+
+function flushSave() {
+  clearTimeout(saveTimer);
+  const p = pending;
+  pending = {};
+  if (Object.keys(p).length) ctx?.Data.saveConfig(p);
 }
 
 // ---------- control builders ----------
@@ -50,6 +56,7 @@ function seg(label, key, c, options) {
   const wrap = h("div", { class: "seg" });
   for (const [value, text] of options) {
     const b = h("button", { type: "button", class: c[key] === value ? "on" : "" }, text);
+    b.dataset.value = value;
     b.addEventListener("click", () => {
       wrap.querySelectorAll("button").forEach((x) => x.classList.toggle("on", x === b));
       save({ [key]: value });
@@ -95,37 +102,67 @@ async function engineChecklist(c) {
   return h("div", { class: "field" }, [h("span", {}, S.engineCycle), wrap, h("p", { class: "hint" }, S.engineCycleHint)]);
 }
 
+/** Search box colour: follow the Flarefox theme (searchColor "") or a custom colour. */
+function searchColorRow(c) {
+  const theme = getComputedStyle(document.documentElement).getPropertyValue("--flarefox-bg").trim();
+  const start = c.searchColor || (/^#[0-9a-f]{6}/i.test(theme) ? theme : "#000000");
+  const follow = h("input", { type: "checkbox" });
+  follow.checked = !c.searchColor;
+  const pick = h("input", { type: "color", value: start.slice(0, 7) });
+  pick.disabled = follow.checked;
+  follow.addEventListener("change", () => {
+    pick.disabled = follow.checked;
+    save({ searchColor: follow.checked ? "" : pick.value });
+  });
+  pick.addEventListener("input", () => save({ searchColor: pick.value }));
+  return h("div", {}, [
+    h("label", { class: "row-ctl" }, [h("span", {}, S.searchColorTheme), follow]),
+    h("div", { class: "row-ctl" }, [h("span", {}, S.searchColor), pick]),
+  ]);
+}
+
 function wallpaperSection(c) {
-  const urlInput = h("input", { class: "ctl", type: "url", value: c.wallpaperUrl, placeholder: "https://i.postimg.cc/…" });
+  const urlInput = h("input", { class: "ctl", type: "url", value: c.wallpaperUrl, placeholder: "https://…" });
   urlInput.addEventListener("change", () => save({ wallpaperUrl: urlInput.value.trim(), wallpaperType: "url" }));
-  const urlRow = h("div", {}, [h("label", { class: "field" }, [h("span", {}, S.wallUrlLabel), urlInput]), h("p", { class: "hint" }, S.wallUrlHint)]);
+  // upload a picture (DECISIONS #25): it goes to the image host and its direct link fills the field
   const file = h("input", { type: "file", accept: "image/*", hidden: true });
-  file.addEventListener("change", () => file.files?.[0] && ctx.setLocalWallpaper(file.files[0]));
-  const pick = h("button", { class: "btn", type: "button" }, S.chooseImage);
+  const pick = h("button", { class: "btn", type: "button" }, S.uploadImage);
   pick.addEventListener("click", () => file.click());
-  const localRow = h("div", {}, [h("div", { class: "drawer-actions" }, [pick, file]), h("p", { class: "hint" }, S.wallLocalHint)]);
+  file.addEventListener("change", async () => {
+    const f = file.files?.[0];
+    file.value = "";
+    if (!f) return;
+    pick.disabled = true;
+    try {
+      flushSave(); // a pending wallpaperUrl edit must not overwrite the uploaded link
+      urlInput.value = await ctx.uploadWallpaper(f);
+      typeSeg.querySelectorAll("button").forEach((x) => x.classList.toggle("on", x.dataset.value === "url"));
+      sync("url");
+    } catch {
+    } finally {
+      pick.disabled = false;
+    }
+  });
+  const urlRow = h("div", {}, [
+    h("label", { class: "field" }, [h("span", {}, S.wallUrlLabel), urlInput]),
+    h("div", { class: "drawer-actions" }, [pick, file]),
+    h("p", { class: "hint" }, S.wallUrlHint),
+  ]);
   const colorRow = color(S.color, "wallpaperColor", c);
   const sync = (type) => {
     urlRow.hidden = type !== "url";
-    localRow.hidden = type !== "local";
     colorRow.hidden = type !== "color";
   };
   sync(c.wallpaperType);
   onSegChange = (key, value) => key === "wallpaperType" && sync(value);
-  return section(S.sWallpaper, [
-    seg(S.wallType, "wallpaperType", c, [
-      ["theme", S.wallTheme],
-      ["color", S.wallColor],
-      ["url", S.wallUrl],
-      ["bing", S.wallBing],
-      ["local", S.wallLocal],
-    ]),
-    urlRow,
-    localRow,
-    colorRow,
-    range(S.blur, "wallpaperBlur", c, 0, 40),
-    range(S.mask, "wallpaperMask", c, 0, 0.95, 0.01, pct),
+  const typeRow = seg(S.wallType, "wallpaperType", c, [
+    ["theme", S.wallTheme],
+    ["color", S.wallColor],
+    ["url", S.wallUrl],
+    ["bing", S.wallBing],
   ]);
+  const typeSeg = typeRow.querySelector(".seg");
+  return section(S.sWallpaper, [typeRow, urlRow, colorRow, range(S.blur, "wallpaperBlur", c, 0, 40), range(S.mask, "wallpaperMask", c, 0, 0.95, 0.01, pct)]);
 }
 
 export async function openSettingsDrawer(context) {
@@ -141,6 +178,8 @@ export async function openSettingsDrawer(context) {
   const resetBtn = h("button", { class: "btn", type: "button" }, S.resetDefaults);
   resetBtn.addEventListener("click", () => {
     if (!window.confirm(S.confirmReset)) return;
+    clearTimeout(saveTimer);
+    pending = {}; // unsaved drags must not overwrite the reset when the drawer closes
     const { enabled, folderGuid } = ctx.Data.readConfig();
     ctx.Data.saveConfig({ ...NEWTAB_DEFAULTS, enabled, folderGuid });
     closeSettingsDrawer();
@@ -167,6 +206,7 @@ export async function openSettingsDrawer(context) {
       range(S.width, "searchWidth", c, 280, 1400, 10),
       range(S.height, "searchHeight", c, 30, 72),
       range(S.radius, "searchRadius", c, 0, 36),
+      searchColorRow(c),
       range(S.opacity, "searchOpacity", c, 0, 1, 0.01, pct),
     ]),
     section(S.sGrid, [
@@ -201,6 +241,7 @@ export async function openSettingsDrawer(context) {
     section(S.sData, [h("div", { class: "drawer-actions" }, [libraryBtn, resetBtn])])
   );
   drawer.hidden = false;
+  window.addEventListener("pagehide", flushSave);
   setTimeout(() => document.addEventListener("mousedown", outside, true));
 }
 
@@ -210,6 +251,7 @@ function outside(e) {
 }
 
 export function closeSettingsDrawer() {
+  flushSave();
   const drawer = document.getElementById("drawer");
   drawer.hidden = true;
   drawer.replaceChildren();

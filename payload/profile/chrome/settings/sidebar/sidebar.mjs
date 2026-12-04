@@ -9,6 +9,7 @@ import {
   createPinnedItem,
   updatePinnedItem,
   applyTabsSettingsToRoot,
+  localizeNewTabButtons,
 } from "chrome://flarefox/content/sidebar/tab-row.mjs";
 // 顶栏面板按钮与设置页预览共用
 import { renderPanelPills, markSelectedPill } from "chrome://flarefox/content/sidebar/panel-bar.mjs";
@@ -49,6 +50,8 @@ const STR = IS_ZH
       bmNoResults: "没有匹配的书签",
       foldAllBm: "折叠 / 展开全部文件夹",
       newTab: "新建标签页",
+      newTabChild: "新建子标签页（放在当前标签之下）",
+      newTabRoot: "在末尾新建顶级标签页",
       history: "历史记录",
       recentlyClosed: "最近关闭的标签页",
       sync: {
@@ -65,6 +68,7 @@ const STR = IS_ZH
       settings: "Flarefox 设置",
       foldAll: "折叠 / 展开全部层级",
       close: "关闭标签页",
+      closeTree: "关闭此标签页及全部子标签页",
       fold: "折叠 / 展开子标签",
       mute: "静音 / 取消静音",
       searchPh: "搜索…",
@@ -84,6 +88,8 @@ const STR = IS_ZH
       bmNoResults: "No matching bookmarks",
       foldAllBm: "Collapse / expand all folders",
       newTab: "New Tab",
+      newTabChild: "New child tab (under the current tab)",
+      newTabRoot: "New top-level tab at the end",
       history: "History",
       recentlyClosed: "Recently closed tabs",
       sync: {
@@ -100,6 +106,7 @@ const STR = IS_ZH
       settings: "Flarefox Settings",
       foldAll: "Collapse / expand all branches",
       close: "Close tab",
+      closeTree: "Close this tab and all its child tabs",
       fold: "Collapse / expand branch",
       mute: "Mute / unmute tab",
       searchPh: "Search…",
@@ -121,7 +128,6 @@ const elBmViewport = document.getElementById("bookmarks-viewport");
 const elBmList = document.getElementById("bookmarks-view");
 const elBmEmpty = document.getElementById("bookmarks-empty");
 const elBtnFoldAll = document.getElementById("btn-fold-all");
-const elBtnTopSettings = document.getElementById("btn-top-settings");
 const elPinned = document.getElementById("pinned-bar");
 const elViewport = document.getElementById("tabs-viewport");
 const elTabsList = document.getElementById("tabs-list");
@@ -144,11 +150,9 @@ const elGhostBadge = document.getElementById("drag-ghost-badge");
 elTopBar.dataset.pinHint = STR.pinHint;
 elPanelPill.title = STR.tabs;
 elBtnFoldAll.title = STR.foldAll;
-elBtnTopSettings.title = STR.settings;
-elInlineNew.title = STR.newTab;
 elSearchInput.placeholder = STR.searchPh;
 elSearchClear.title = STR.clearSearch;
-elBottomNew.title = STR.newTab;
+localizeNewTabButtons(document, STR);
 elBtnRecent.title = STR.recentlyClosed;
 elBtnHistory.title = STR.history;
 elBtnSettings.title = STR.settings;
@@ -494,6 +498,7 @@ elViewport.addEventListener("click", (e) => {
     const act = actionBtn.dataset.action;
     if (act === "fold") ctrl.toggleFold(tabId);
     else if (act === "close") ctrl.closeTab(tabId);
+    else if (act === "close-tree") ctrl.closeTree(tabId);
     else if (act === "mute") ctrl.toggleMute(tabId);
     return;
   }
@@ -508,7 +513,7 @@ elViewport.addEventListener("auxclick", (e) => {
     ctrl.closeTab(tabId);
   } else if (!tabId) {
     e.preventDefault();
-    ctrl.createNewTab();
+    ctrl.createNewTab({ asRoot: isRootNewTabButton(e.target) });
   }
 });
 
@@ -521,7 +526,8 @@ elViewport.addEventListener("mousedown", (e) => {
 elViewport.addEventListener("dblclick", (e) => {
   if (!ctrl) return;
   if (!findTabIdFromEvent(e) && !e.target?.closest?.("button")) {
-    ctrl.createNewTab();
+    const mode = settings.blankDblClick || "root";
+    if (mode !== "none") ctrl.createNewTab({ asRoot: mode === "root" });
   }
 });
 
@@ -1366,10 +1372,18 @@ elBtnFoldAll.addEventListener("click", () => {
   if (panel === "bookmarks") bmPanel.toggleAll();
   else ctrl?.toggleFoldAll();
 });
-elBtnTopSettings.addEventListener("click", openSettings);
-elInlineNew.addEventListener("click", () => ctrl?.createNewTab());
-elBottomNew.addEventListener("click", () => ctrl?.createNewTab());
-elBottomNew.addEventListener("auxclick", (e) => e.button === 1 && ctrl?.createNewTab());
+// 新建标签按钮组：data-new-tab="root" 在末尾建顶级标签，"child" 建当前标签的子标签
+function isRootNewTabButton(target) {
+  return target?.closest?.("[data-new-tab]")?.dataset.newTab === "root";
+}
+function onNewTabButton(e) {
+  if (!e.target?.closest?.("[data-new-tab]")) return;
+  if (e.type === "auxclick" && e.button !== 1) return;
+  ctrl?.createNewTab({ asRoot: isRootNewTabButton(e.target) });
+}
+elInlineNew.addEventListener("click", onNewTabButton);
+elBottomNew.addEventListener("click", onNewTabButton);
+elBottomNew.addEventListener("auxclick", onNewTabButton);
 // 主动同步按钮：状态来自 Firefox UIState（sync-ui-state:update 广播）
 function renderSyncButton(st) {
   if (!st) return;

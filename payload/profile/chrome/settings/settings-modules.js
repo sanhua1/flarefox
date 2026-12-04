@@ -173,6 +173,17 @@ function buildModuleForms(isZh) {
       enabledIf: (d) => d.nativeSidebar,
     },
     {
+      key: "blankDblClick",
+      type: "select",
+      label: t("双击侧栏空白处", "Double-click empty sidebar space"),
+      options: [
+        ["root", t("在末尾新建顶级标签页", "New top-level tab at the end")],
+        ["child", t("新建子标签页（放在当前标签之下）", "New child tab (under the current tab)")],
+        ["none", t("不做任何事", "Do nothing")],
+      ],
+      enabledIf: (d) => d.nativeSidebar,
+    },
+    {
       key: "hoverPreview",
       type: "toggle",
       label: t("鼠标悬停标签时显示网页预览", "Show a page preview when hovering a tab"),
@@ -228,6 +239,16 @@ function buildModuleForms(isZh) {
       enabledIf: (d) => d.nativeSidebar,
     },
     {
+      key: "showCloseTreeBtn",
+      type: "toggle",
+      label: t("显示“关闭此标签及全部子标签”按钮", "Show the “close tab and its child tabs” button"),
+      help: t(
+        "有子标签的标签在关闭按钮左边多一个按钮，一次关闭它和它下面的全部子标签。显示时机与关闭按钮相同。",
+        "Tabs with child tabs get an extra button left of the close button that closes the tab together with all of its child tabs. Shown at the same times as the close button."
+      ),
+      enabledIf: (d) => d.nativeSidebar,
+    },
+    {
       key: "newTabBtnPos",
       type: "select",
       label: t("新建标签页按钮位置", "New tab button position"),
@@ -238,6 +259,21 @@ function buildModuleForms(isZh) {
       help: t(
         "固定在底部时，按钮不随标签列表滚动，始终可见。",
         "When pinned to the bottom, the button stays visible and does not scroll with the tab list."
+      ),
+      enabledIf: (d) => d.nativeSidebar,
+    },
+    {
+      key: "newTabBtnMode",
+      type: "select",
+      label: t("新建标签页按钮", "New tab button"),
+      options: [
+        ["child", t("新建子标签页（放在当前标签之下）", "New child tab (under the current tab)")],
+        ["root", t("在末尾新建顶级标签页", "New top-level tab at the end")],
+        ["both", t("两个按钮并排（各占一半宽度）", "Both buttons side by side (half width each)")],
+      ],
+      help: t(
+        "两种按钮图标不同：↳+ 是子标签页（缩进），▏+ 是末尾的顶级标签页（不缩进）。Ctrl+T 不受影响（仍是子标签页）。",
+        "The two buttons have different icons: ↳+ opens a child tab (indented), ▏+ opens a top-level tab at the end (not indented). Ctrl+T is not affected (still a child tab)."
       ),
       enabledIf: (d) => d.nativeSidebar,
     },

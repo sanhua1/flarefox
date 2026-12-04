@@ -97,6 +97,13 @@ class TabPreview {
     const doc = this.win.document;
     const panel = doc.createXULElement("panel");
     panel.id = PANEL_ID;
+    // type="arrow" is required, not cosmetic: while an autohide popup is open, the widget layer asks
+    // nsXULPopupManager::ShouldConsumeOnMouseWheelEvent(), which swallows every wheel event outside
+    // the popup unless it is an arrow panel -> the sidebar could not scroll while a preview was shown.
+    // Firefox's own #tab-preview-panel uses type="arrow" for the same reason. animate="false" keeps the
+    // preview appearing instantly (arrow panels otherwise run the open/close animation).
+    panel.setAttribute("type", "arrow");
+    panel.setAttribute("animate", "false");
     panel.setAttribute("noautofocus", "true");
     panel.setAttribute("norolluponanchor", "true");
     panel.setAttribute("consumeoutsideclicks", "false");

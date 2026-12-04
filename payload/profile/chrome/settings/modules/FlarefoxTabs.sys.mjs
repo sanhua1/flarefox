@@ -61,8 +61,12 @@ export const TABS_DEFAULTS = Object.freeze({
   maxDepth: 12,
   showTreeLines: true,
   showCloseBtn: "hover", // "hover" | "always" | "active"
+  showCloseTreeBtn: true, // 有子标签的行在关闭按钮左边多一个“关闭此标签及全部子标签”按钮（显示时机同关闭按钮）
   middleClickClose: true,
+  blankDblClick: "root", // 双击侧栏空白处："root"（末尾新建顶级标签，默认）| "child"（当前标签的子标签，v0.7.22 及以前）| "none"
   newTabBtnPos: "inline", // "inline"（紧跟最后一个标签）| "bottom"（固定在搜索框上方）
+  // 新建标签按钮："child"（当前标签的子标签，v0.7.15 及以前的行为）| "root"（列表末尾的顶级标签）| "both"（两个按钮各占一半，默认）
+  newTabBtnMode: "both",
   hoverPreview: true, // 鼠标悬停标签显示网页缩略图预览（FlarefoxTabPreview.sys.mjs）
   hoverPreviewDelay: 500, // 毫秒
   // 侧栏顶栏的面板按钮（顺序 = 显示顺序）；键的含义见 sidebar/panel-logic.mjs，标签页始终显示
@@ -118,6 +122,8 @@ const VALID_DENSITIES = new Set(["compact", "default", "loose"]);
 const VALID_FONT_SIZES = new Set(["xxs", "xs", "s", "m", "l", "xl", "xxl"]);
 const VALID_CLOSE_BTN = new Set(["hover", "always", "active"]);
 const VALID_NEW_TAB_BTN_POS = new Set(["inline", "bottom"]);
+const VALID_NEW_TAB_BTN_MODES = new Set(["child", "root", "both"]);
+const VALID_BLANK_DBLCLICK = new Set(["root", "child", "none"]);
 
 let idSeq = 0;
 function nextTabId() {
@@ -146,6 +152,8 @@ export function readTabsSettings() {
   if (!VALID_FONT_SIZES.has(out.fontSize)) out.fontSize = TABS_DEFAULTS.fontSize;
   if (!VALID_CLOSE_BTN.has(out.showCloseBtn)) out.showCloseBtn = TABS_DEFAULTS.showCloseBtn;
   if (!VALID_NEW_TAB_BTN_POS.has(out.newTabBtnPos)) out.newTabBtnPos = TABS_DEFAULTS.newTabBtnPos;
+  if (!VALID_NEW_TAB_BTN_MODES.has(out.newTabBtnMode)) out.newTabBtnMode = TABS_DEFAULTS.newTabBtnMode;
+  if (!VALID_BLANK_DBLCLICK.has(out.blankDblClick)) out.blankDblClick = TABS_DEFAULTS.blankDblClick;
   // 旧配置没有像素字段时，从字号 / 密度预设换算，保持外观不变
   if (typeof stored.fontSizePx !== "number") out.fontSizePx = PRESET_FONT_PX[out.fontSize] || TABS_DEFAULTS.fontSizePx;
   if (typeof stored.rowHeight !== "number") out.rowHeight = PRESET_ROW_HEIGHT[out.density] || TABS_DEFAULTS.rowHeight;
@@ -170,6 +178,8 @@ export function saveTabsSettings(next) {
   if (!VALID_FONT_SIZES.has(clean.fontSize)) clean.fontSize = TABS_DEFAULTS.fontSize;
   if (!VALID_CLOSE_BTN.has(clean.showCloseBtn)) clean.showCloseBtn = TABS_DEFAULTS.showCloseBtn;
   if (!VALID_NEW_TAB_BTN_POS.has(clean.newTabBtnPos)) clean.newTabBtnPos = TABS_DEFAULTS.newTabBtnPos;
+  if (!VALID_NEW_TAB_BTN_MODES.has(clean.newTabBtnMode)) clean.newTabBtnMode = TABS_DEFAULTS.newTabBtnMode;
+  if (!VALID_BLANK_DBLCLICK.has(clean.blankDblClick)) clean.blankDblClick = TABS_DEFAULTS.blankDblClick;
   clampLayout(clean);
   clean.topPanels = serializeTopPanels(clean.topPanels);
   clean.maxDepth = Math.min(20, Math.max(2, Math.round(Number(clean.maxDepth) || 12)));
@@ -519,6 +529,14 @@ class WindowTreeController {
     const m = this._ensureMeta(tab, usedIds);
     if (tab.pinned) return;
 
+    // 侧栏“在末尾新建顶级标签”按钮：不挂到当前标签下（Firefox 前台打开新标签时默认 owner = 当前标签），移到最后
+    if (this._openNextAsRoot) {
+      this._openNextAsRoot = false;
+      this._setParent(tab, "");
+      this._moveTabToEnd(tab);
+      return;
+    }
+
     // 如果已经带有持久化父节点（如撤销关闭 Ctrl+Shift+T 或内部显式指定），优先保留
     if (m.parentId) return;
 
@@ -557,6 +575,19 @@ class WindowTreeController {
           this.isMovingInternally = false;
         }
       }
+    }
+  }
+
+  _moveTabToEnd(tab) {
+    const last = (this.gBrowser.tabs?.length ?? 1) - 1;
+    if (typeof tab.index !== "number" || tab.index >= last) return;
+    this.isMovingInternally = true;
+    try {
+      this.gBrowser.moveTabTo(tab, { tabIndex: last });
+    } catch (e) {
+      console.error("[FlarefoxTabs] moveTabTo end failed", e);
+    } finally {
+      this.isMovingInternally = false;
     }
   }
 
@@ -729,6 +760,27 @@ class WindowTreeController {
     const tab = this.getTabById(tabId);
     if (!tab || !tab.isConnected || tab.closing) return;
     this.gBrowser.removeTab(tab, { animate: false });
+  }
+
+  /** 关闭标签及其全部后代（一次批量关闭；不经 closeParentMode 的上提逻辑）。 */
+  closeTree(tabId) {
+    const tab = this.getTabById(tabId);
+    if (!tab || !tab.isConnected || tab.closing) return;
+    if (tab.pinned) return this.closeTab(tabId);
+    const model = this.buildSnapshot();
+    const tabs = getSubtreeIds(model.normal, tabId)
+      .map((id) => model.byId.get(id)?._tab)
+      .filter((t) => t && t.isConnected && !t.closing);
+    if (!tabs.length) return;
+    this.isBatchClosing = true;
+    try {
+      this.gBrowser.removeTabs(tabs, { animate: false });
+    } catch (e) {
+      console.error("[FlarefoxTabs] closeTree failed", e);
+    } finally {
+      this.isBatchClosing = false;
+      this.scheduleRender();
+    }
   }
 
   toggleFold(tabId) {
@@ -1137,8 +1189,14 @@ class WindowTreeController {
     return true;
   }
 
-  createNewTab({ parentId = "", url = "" } = {}) {
+  /**
+   * 新建标签。asRoot = true：在列表末尾建顶级标签（侧栏“顶级”按钮）；否则沿用 Firefox 默认，
+   * 前台新标签的 owner = 当前标签 → _handleTabOpen 把它挂成当前标签的子标签。
+   * BrowserCommands.openTab / addTab 都同步触发 TabOpen，所以用一次性标记告诉 _handleTabOpen。
+   */
+  createNewTab({ parentId = "", url = "", asRoot = false } = {}) {
     const openerTab = parentId ? this.getTabById(parentId) : null;
+    this._openNextAsRoot = asRoot && !openerTab;
     try {
       if (url) {
         this.gBrowser.addTab(url, {
@@ -1156,6 +1214,8 @@ class WindowTreeController {
       }
     } catch (e) {
       console.error("[FlarefoxTabs] createNewTab failed", e);
+    } finally {
+      this._openNextAsRoot = false;
     }
   }
 

@@ -85,12 +85,15 @@ export function openMenu(event, items) {
 // ---------- modal dialog ----------
 
 /** openDialog({title, body: [nodes], ok: async () => boolean (true closes), focus}) */
-export function openDialog({ title, body, ok, focus }) {
+export function openDialog({ title, body, ok, focus, onCancel }) {
   const layer = document.getElementById("dialog-layer");
   const okBtn = h("button", { class: "btn primary", type: "submit" }, S.ok);
   const cancelBtn = h("button", { class: "btn", type: "button" }, S.cancel);
   const form = h("form", { class: "dialog" }, [h("h3", {}, title), ...body, h("div", { class: "actions" }, [cancelBtn, okBtn])]);
+  let done = false;
   const close = () => {
+    if (!done) onCancel?.();
+    done = true;
     layer.hidden = true;
     layer.replaceChildren();
     document.removeEventListener("keydown", onKey, true);
@@ -109,7 +112,10 @@ export function openDialog({ title, body, ok, focus }) {
     e.preventDefault();
     okBtn.disabled = true;
     try {
-      if (await ok()) close();
+      if (await ok()) {
+        done = true;
+        close();
+      }
     } catch (err) {
       console.error("[newtab] dialog failed", err);
       toast(String(err?.message || err));

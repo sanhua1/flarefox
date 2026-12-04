@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name            LeftChrome
-// @description     PLAN.md v0.7.14 - own hover color for the active sidebar tab
-// @version         0.7.14
+// @description     PLAN.md v0.7.16 - child / top-level new tab buttons in the sidebar
+// @version         0.7.16
 // @author          local
 // ==/UserScript==
 
@@ -126,6 +126,8 @@
  *          new container tab) plus all-tabs / screenshot / zoom / edit controls.
  *   v0.7.13 adds the built-in new tab page about:flarefox-newtab (off by default; Settings → New tab).
  *   v0.7.14 gives the hovered active sidebar tab its own accent-derived color (--sb-active-hover-bg).
+ *   v0.7.15 makes the tab hover preview an arrow panel so it no longer swallows sidebar wheel scrolling.
+ *   v0.7.16 adds the sidebar new-tab button setting: child of current tab / top-level at the end / both.
  *
  * SAFE: no style MutationObserver loops.
  */
@@ -145,7 +147,7 @@
   const PREF_SIDEBERY_CSS_BACKUP = "flarefox.sideberyCssBackup.v1";
   const PREF_SIDEBERY_THEME_SYNC = "flarefox.sideberyThemeSync.v1";
   const PREF_ACCENT_SHEET = "flarefox.accentSheet.v1";
-  const FLAREFOX_VERSION = "0.7.14";
+  const FLAREFOX_VERSION = "0.7.16";
   const SETTINGS_URL = "chrome://flarefox/content/settings.html";
   const LOGO_URL = "chrome://flarefox/content/icons/flarefox.svg";
   const ServicesApi = (() => {
@@ -1381,6 +1383,9 @@
     root.style.setProperty("--uc-search-bg", resolved.fieldBackground, "important");
     root.style.setProperty("--uc-search-bg-focus", resolved.fieldBackgroundFocus, "important");
     root.style.setProperty("--uc-search-fg", resolved.fieldForeground, "important");
+    // 地址栏下拉的结果区用「菜单与面板」色（urlbar/urlbar-full.css）
+    root.style.setProperty("--uc-popup-bg", resolved.popupBackground, "important");
+    root.style.setProperty("--uc-popup-fg", resolved.popupForeground, "important");
     root.style.setProperty("--uc-tab-highlight", resolved.accent, "important");
 
     root.style.setProperty("--ff-sidebar-bg", resolved.background, "important");
@@ -3562,6 +3567,15 @@
     W.ensureWidgets(win.CustomizableUI, IS_ZH);
   }
 
+  /** 点开地址栏时完整显示长网址 + 参数表（FlarefoxUrlbarFull.sys.mjs，v0.7.26）。 */
+  function bindUrlbarFullView() {
+    try {
+      loadFlarefoxModule(URLBAR_FULL_MODULE_URL)?.initUrlbarFull(win, { isZh: IS_ZH });
+    } catch (e) {
+      logAlways("urlbar full view", e);
+    }
+  }
+
   /** 取得（必要时创建）挂在 #mainPopupSet 下的弹出菜单。 */
   function getActionPopup(id, onShowing) {
     let popup = $(id);
@@ -3793,6 +3807,7 @@
   const WIDGETS_MODULE_URL = "chrome://flarefox/content/modules/FlarefoxWidgets.sys.mjs";
   const PANELS_MODULE_URL = "chrome://flarefox/content/modules/FlarefoxPanels.sys.mjs";
   const NEWTAB_MODULE_URL = "chrome://flarefox/content/modules/FlarefoxNewTab.sys.mjs";
+  const URLBAR_FULL_MODULE_URL = "chrome://flarefox/content/modules/FlarefoxUrlbarFull.sys.mjs";
   const SIDEBERY_MARK_RULE = {
     selector: '.Tab[data-discarded="true"] .title::before',
     cssVar: "content",
@@ -4201,6 +4216,7 @@
       bindFlarefoxWidgets();
       applyFlarefoxAppearance();
       layout("boot");
+      bindUrlbarFullView();
       watchSidebar();
       bindTabSync();
       bindFlarefoxModules();
@@ -4209,7 +4225,7 @@
       ensurePreferredSidebar();
       bindThemeSync();
       root.setAttribute("uc-left-chrome", "ready");
-      logAlways("ready v0.7.14 (active tab hover color)");
+      logAlways("ready v0.7.16 (child / top-level new tab buttons)");
     };
 
     if ($("nav-bar")) boot();

@@ -9,6 +9,8 @@
   --search-height: 46px;
   --search-radius: 23px;
   --search-opacity: 0.5;
+  --search-bg: var(--flarefox-bg, #000);
+  --search-fg: var(--flarefox-fg, #fff);
   --icon-size: 88px;
   --icon-radius: 50%;
   --icon-opacity: 1;
@@ -62,14 +64,21 @@ button {
 }
 
 /* ---------- wallpaper ---------- */
+/* no CSS filter here: image wallpapers are pre-blurred into #wall-canvas (newtab.mjs bakeWallpaper) — a full-screen
+   CSS blur is re-run every frame and made the settings preview stutter */
 #wallpaper {
   position: fixed;
-  inset: calc(var(--wall-blur) * -2.5);
+  inset: 0;
   background: var(--wall-bg, linear-gradient(135deg, var(--flarefox-bg, #1f2430), #0d0f14));
   background-size: cover;
   background-position: center;
-  filter: blur(var(--wall-blur));
   transition: opacity 0.4s;
+}
+#wall-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
 }
 #wallpaper.loading {
   opacity: 0;
@@ -126,20 +135,26 @@ body.shadow .label {
 /* ---------- search ---------- */
 #search {
   position: relative;
+  z-index: 30; /* backdrop-filter makes it a stacking context: lift it (and its engine / suggestion menus) above the grid */
   width: min(var(--search-width), 100%);
   height: var(--search-height);
   border-radius: var(--search-radius);
-  background: rgba(0, 0, 0, var(--search-opacity));
+  background: color-mix(in srgb, var(--search-bg) calc(var(--search-opacity) * 100%), transparent);
+  color: var(--search-fg);
   backdrop-filter: blur(8px);
   display: flex;
   align-items: center;
-  padding: 0 8px 0 10px;
+  /* the engine icon (centre 15px into #engine-btn) and the search button (centre 14px into #search-go) sit on the
+     vertical line through the corner-arc centres, i.e. min(radius, height / 2) in from each end — the end-cap centre of a
+     pill; at least 18px in so a small radius doesn't push them against the edge */
+  --search-cap: max(18px, min(var(--search-radius), var(--search-height) / 2));
+  padding: 0 calc(var(--search-cap) - 14px) 0 calc(var(--search-cap) - 15px);
   margin-bottom: 5vh;
   flex: none;
   transition: background 0.2s;
 }
 #search:focus-within {
-  background: rgba(0, 0, 0, calc(var(--search-opacity) + 0.15));
+  background: color-mix(in srgb, var(--search-bg) min(100%, calc((var(--search-opacity) + 0.15) * 100%)), transparent);
 }
 #engine-btn,
 #search-go {
@@ -149,6 +164,7 @@ body.shadow .label {
   align-items: center;
   gap: 2px;
   padding: 4px;
+  color: inherit;
   cursor: pointer;
   opacity: 0.85;
 }
@@ -171,12 +187,12 @@ body.shadow .label {
   border: 0;
   outline: none;
   background: none;
-  color: #fff;
+  color: inherit;
   font-size: 16px;
   padding: 0 8px;
 }
 #search-input::placeholder {
-  color: rgba(255, 255, 255, 0.6);
+  color: color-mix(in srgb, currentColor 60%, transparent);
 }
 #engine-list,
 #suggest-list {
@@ -278,6 +294,17 @@ body.shadow .label {
 .tile img.favicon {
   width: 58%;
   height: 58%;
+  object-fit: contain;
+}
+/* library icons (icon-library.mjs): brand glyph on its brand colour / colour logo on white */
+.tile img.glyph {
+  width: 54%;
+  height: 54%;
+  object-fit: contain;
+}
+.tile img.logo {
+  width: 68%;
+  height: 68%;
   object-fit: contain;
 }
 .tile .tile-text {
@@ -451,6 +478,12 @@ body.bar-icons-only .group span {
   border: 1px solid var(--panel-border);
   backdrop-filter: blur(20px);
   user-select: text;
+}
+/* the drawer sits over the live preview: a backdrop blur there is recomputed on every slider step (and the
+   0.92-opaque panel hides it anyway) */
+#drawer {
+  backdrop-filter: none;
+  background: rgba(32, 34, 40, 0.96);
 }
 .dialog {
   width: 420px;
@@ -685,4 +718,18 @@ body.minimal #groupbar {
 body.minimal #main {
   justify-content: center;
   padding-bottom: 20vh;
+}
+
+/* image link + "Upload image" button (edit shortcut dialog) */
+.src-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.src-row .ctl {
+  flex: 1;
+  min-width: 0;
+}
+.src-row .btn {
+  flex: none;
 }

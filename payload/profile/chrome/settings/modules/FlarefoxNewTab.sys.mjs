@@ -473,6 +473,54 @@ export async function importGroups(groups) {
 }
 
 // ---------------------------------------------------------------------------
+// Icon library index (<profile>/flarefox-newtab/icon-index.json) — see newtab/icon-library.mjs, DECISIONS #24.
+// Only the two index files are downloaded (weekly); the icons themselves are plain CDN links in the page.
+// ---------------------------------------------------------------------------
+
+const ICON_INDEX_FILE = "icon-index.json";
+const ICON_INDEX_MAX_AGE = 7 * 24 * 3600 * 1000;
+let iconIndexPromise = null;
+
+async function fetchIconIndex() {
+  const L = ChromeUtils.importESModule("chrome://flarefox/content/newtab/icon-library.mjs");
+  const get = async (url) => {
+    const res = await fetch(url, { credentials: "omit" });
+    if (!res.ok) throw new Error(url + " → HTTP " + res.status);
+    return res.json();
+  };
+  const [si, di] = await Promise.all([get(L.SI_INDEX_URL), get(L.DI_INDEX_URL)]);
+  const index = L.buildIconIndex(si, di);
+  if (Object.keys(index.si.slugs).length < 100) throw new Error("icon index looks empty");
+  await IOUtils.makeDirectory(cacheDir(), { ignoreExisting: true });
+  await IOUtils.writeJSON(PathUtils.join(cacheDir(), ICON_INDEX_FILE), { fetched: Date.now(), index });
+  return index;
+}
+
+async function loadIconIndex() {
+  let cached = null;
+  try {
+    cached = await IOUtils.readJSON(PathUtils.join(cacheDir(), ICON_INDEX_FILE));
+  } catch {}
+  if (cached?.index) {
+    // stale → keep using it, refresh in the background for the next page
+    if (Date.now() - (cached.fetched || 0) > ICON_INDEX_MAX_AGE) fetchIconIndex().catch((e) => console.warn("[FlarefoxNewTab] icon index refresh", e));
+    return cached.index;
+  }
+  try {
+    return await fetchIconIndex();
+  } catch (e) {
+    console.warn("[FlarefoxNewTab] icon index", e);
+    iconIndexPromise = null; // offline: try again on the next page
+    return null;
+  }
+}
+
+/** Compact icon library index, or null when it never could be downloaded. Shared by all new tab pages. */
+export function getIconIndex() {
+  return (iconIndexPromise ||= loadIconIndex());
+}
+
+// ---------------------------------------------------------------------------
 // Wallpaper cache (<profile>/flarefox-newtab/)
 // ---------------------------------------------------------------------------
 

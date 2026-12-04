@@ -467,7 +467,8 @@ body {
   background: color-mix(in srgb, currentColor 16%, transparent);
 }
 
-/* 关闭按钮 */
+/* 关闭按钮；.close-tree-btn = 关闭此标签及全部子标签（只在有子标签的行、且设置开启时出现，显示时机同关闭按钮） */
+.close-tree-btn,
 .close-btn {
   flex: 0 0 auto;
   display: none;
@@ -487,10 +488,15 @@ body {
 .sidebar-root[data-close-btn="hover"]:not(.is-dragging-active) .tab-row:hover .close-btn,
 .sidebar-root[data-close-btn="always"] .tab-row .close-btn,
 .sidebar-root[data-close-btn="active"] .tab-row.is-active .close-btn,
-.sidebar-root[data-close-btn="active"]:not(.is-dragging-active) .tab-row:hover .close-btn {
+.sidebar-root[data-close-btn="active"]:not(.is-dragging-active) .tab-row:hover .close-btn,
+.sidebar-root[data-close-tree-btn="true"][data-close-btn="hover"]:not(.is-dragging-active) .tab-row.has-children:hover .close-tree-btn,
+.sidebar-root[data-close-tree-btn="true"][data-close-btn="always"] .tab-row.has-children .close-tree-btn,
+.sidebar-root[data-close-tree-btn="true"][data-close-btn="active"] .tab-row.has-children.is-active .close-tree-btn,
+.sidebar-root[data-close-tree-btn="true"][data-close-btn="active"]:not(.is-dragging-active) .tab-row.has-children:hover .close-tree-btn {
   display: inline-flex;
 }
 
+.close-tree-btn:hover,
 .close-btn:hover {
   opacity: 1;
   background: color-mix(in srgb, currentColor 18%, transparent);
@@ -538,6 +544,30 @@ body {
 .inline-new-tab:hover {
   background: var(--sb-hover-bg);
   color: var(--sb-fg);
+}
+
+/* 新建标签按钮组：child（当前标签的子标签）/ root（末尾的顶级标签）。
+ * 设置 newTabBtnMode：child / root 只显示一个按钮（占满整行），both 两个按钮各占一半宽度。 */
+.new-tab-bar {
+  display: flex;
+  gap: 2px;
+  margin-top: 3px;
+}
+
+.new-tab-bar[hidden] {
+  display: none;
+}
+
+.new-tab-bar > .inline-new-tab {
+  flex: 1 1 0;
+  min-width: 0;
+  width: auto;
+  margin-top: 0;
+}
+
+.sidebar-root[data-new-tab-mode="child"] .inline-new-tab[data-new-tab="root"],
+.sidebar-root[data-new-tab-mode="root"] .inline-new-tab[data-new-tab="child"] {
+  display: none;
 }
 
 /* 固定在底部的新建标签按钮（设置“新建标签页按钮位置 = 底部”时显示，位于搜索框上方） */
@@ -734,6 +764,7 @@ body {
   pointer-events: none;
 }
 
+.tab-row.drop-inside .close-tree-btn,
 .tab-row.drop-inside .close-btn {
   display: none !important;
 }

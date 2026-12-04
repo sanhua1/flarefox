@@ -23,7 +23,7 @@ export function resolveFavicon(node) {
   return FALLBACK_FAVICON;
 }
 
-/** 创建一行标签（str: { dropChildBadge, fold, mute, close }）。 */
+/** 创建一行标签（str: { dropChildBadge, fold, mute, close, closeTree }）。 */
 export function createTabRowElement(doc, str) {
   const row = doc.createElement("div");
   row.className = "tab-row";
@@ -82,12 +82,26 @@ export function createTabRowElement(doc, str) {
     '<path d="M4.2 4.2l7.6 7.6M11.8 4.2l-7.6 7.6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" fill="none"/>' +
     "</svg>";
 
+  // 关闭此标签及全部子标签（只在有子标签的行显示，见 sidebar.css .close-tree-btn）
+  const closeTreeBtn = doc.createElement("button");
+  closeTreeBtn.type = "button";
+  closeTreeBtn.className = "close-tree-btn";
+  closeTreeBtn.title = str.closeTree || "";
+  closeTreeBtn.dataset.action = "close-tree";
+  closeTreeBtn.innerHTML =
+    '<svg class="icon-sm" viewBox="0 0 16 16" aria-hidden="true">' +
+    // 叠在一起的两个方框 + ×：“关闭一叠（这一枝）”，与普通关闭按钮的 × 区分开
+    '<path d="M5.2 2.6h7a1.2 1.2 0 0 1 1.2 1.2v7" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" fill="none"/>' +
+    '<rect x="2.6" y="5.2" width="8.2" height="8.2" rx="1.4" stroke="currentColor" stroke-width="1.3" fill="none"/>' +
+    '<path d="M5 7.6l3.4 3.4M8.4 7.6L5 11" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" fill="none"/>' +
+    "</svg>";
+
   // 树形连接线容器（每条线是独立的 1px 边框元素：对齐整数设备像素，粗细一致）
   const guides = doc.createElement("span");
   guides.className = "tree-guides";
   guides.setAttribute("aria-hidden", "true");
 
-  row.append(guides, twisty, favWrap, title, badge, audioBtn, closeBtn);
+  row.append(guides, twisty, favWrap, title, badge, audioBtn, closeTreeBtn, closeBtn);
   row._refs = { favImg, title, badge, audioBtn, guides };
   row._guides = "";
   return row;
@@ -222,6 +236,7 @@ export function applyTabsSettingsToRoot(elApp, settings) {
   elApp.dataset.density = settings.density || "compact";
   elApp.dataset.fontSize = settings.fontSize || "m";
   elApp.dataset.closeBtn = settings.showCloseBtn || "hover";
+  elApp.dataset.closeTreeBtn = settings.showCloseTreeBtn === false ? "false" : "true";
   elApp.dataset.treeLines = settings.showTreeLines ? "true" : "false";
   const st = elApp.style;
   const px = (v, d) => `${Number.isFinite(v) ? v : d}px`;
@@ -244,4 +259,12 @@ export function applyTabsSettingsToRoot(elApp, settings) {
   elApp.dataset.titleFade = settings.titleFade === false ? "false" : "true";
   elApp.dataset.treeElbow = settings.treeLineElbow === false ? "false" : "true";
   elApp.dataset.newTabPos = settings.newTabBtnPos === "bottom" ? "bottom" : "inline";
+  elApp.dataset.newTabMode = ["child", "root", "both"].includes(settings.newTabBtnMode) ? settings.newTabBtnMode : "both";
+}
+
+/** 新建标签按钮组（#inline-new-tab / #bottom-new-tab 里的 [data-new-tab] 按钮）的提示文字。 */
+export function localizeNewTabButtons(root, str) {
+  for (const btn of root.querySelectorAll(".new-tab-bar [data-new-tab]")) {
+    btn.title = btn.dataset.newTab === "root" ? str.newTabRoot : str.newTabChild;
+  }
 }

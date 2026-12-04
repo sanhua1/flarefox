@@ -66,8 +66,9 @@ button.primary,
   background: var(--flarefox-accent, AccentColor);
 }
 
+/* 所有分页与「外观」工作台同宽（v0.7.25 起）：切换分页时版面不再忽宽忽窄地跳 */
 .settings-page {
-  width: min(1040px, calc(100% - 48px));
+  width: min(1480px, calc(100% - 48px));
   margin: 0 auto;
   padding: 48px 0 32px;
 }
@@ -673,11 +674,6 @@ body.is-dragging {
 /* ======================================================================
  * 外观：实时预览工作台（左：模拟窗口；右：控件）
  * ====================================================================== */
-
-/* 外观页需要更宽的版面放下模拟窗口 */
-.settings-page:has(.studio-card:not([hidden])) {
-  width: min(1480px, calc(100% - 48px));
-}
 
 .studio-card {
   padding: 18px;

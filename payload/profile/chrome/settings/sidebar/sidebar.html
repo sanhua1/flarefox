@@ -28,9 +28,6 @@
               <path d="M3 4.5h10M5.5 8h7.5M5.5 11.5h7.5M3 8l1.2 1.2L3 10.4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" fill="none" />
             </svg>
           </button>
-          <button type="button" id="btn-top-settings" class="bar-btn" title="Flarefox 设置">
-          <img class="ff-icon" src="chrome://global/skin/icons/settings.svg" alt="" />
-          </button>
         </div>
       </header>
 
@@ -38,11 +35,19 @@
 
       <main id="tabs-viewport" class="tabs-viewport" tabindex="0" role="tree" aria-label="Tabs">
         <div id="tabs-list" class="tabs-list"></div>
-        <button type="button" id="inline-new-tab" class="inline-new-tab" title="新建标签页">
-          <svg class="icon" viewBox="0 0 16 16" aria-hidden="true">
-            <path d="M8 3.2v9.6M3.2 8h9.6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" fill="none" />
-          </svg>
-        </button>
+        <!-- 新建标签按钮：child = 当前标签的子标签，root = 末尾的顶级标签；显示哪个由设置 newTabBtnMode 决定（CSS） -->
+        <div id="inline-new-tab" class="new-tab-bar">
+          <button type="button" class="inline-new-tab" data-new-tab="child" title="新建子标签页">
+            <svg class="icon" viewBox="0 0 16 16" aria-hidden="true">
+              <path d="M3.5 2.5v7h3M11.5 6.5v6M8.5 9.5h6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" fill="none" />
+            </svg>
+          </button>
+          <button type="button" class="inline-new-tab" data-new-tab="root" title="在末尾新建顶级标签页">
+            <svg class="icon" viewBox="0 0 16 16" aria-hidden="true">
+              <path d="M3 3v10M10.5 5v7M7 8.5h7" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" fill="none" />
+            </svg>
+          </button>
+        </div>
       </main>
 
       <main id="bookmarks-viewport" class="tabs-viewport bm-viewport" tabindex="0" role="tree" aria-label="Bookmarks">
@@ -53,11 +58,18 @@
       <!-- 嵌入的其他侧栏（历史、同步的标签页、AI 聊天、扩展侧栏…），每个面板一个 iframe，首次打开时创建 -->
       <main id="embed-viewport" class="embed-viewport"></main>
 
-      <button type="button" id="bottom-new-tab" class="inline-new-tab bottom-new-tab" title="新建标签页" hidden>
-        <svg class="icon" viewBox="0 0 16 16" aria-hidden="true">
-          <path d="M8 3.2v9.6M3.2 8h9.6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" fill="none" />
-        </svg>
-      </button>
+      <div id="bottom-new-tab" class="new-tab-bar bottom-new-tab" hidden>
+        <button type="button" class="inline-new-tab" data-new-tab="child" title="新建子标签页">
+          <svg class="icon" viewBox="0 0 16 16" aria-hidden="true">
+            <path d="M3.5 2.5v7h3M11.5 6.5v6M8.5 9.5h6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" fill="none" />
+          </svg>
+        </button>
+        <button type="button" class="inline-new-tab" data-new-tab="root" title="在末尾新建顶级标签页">
+          <svg class="icon" viewBox="0 0 16 16" aria-hidden="true">
+            <path d="M3 3v10M10.5 5v7M7 8.5h7" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" fill="none" />
+          </svg>
+        </button>
+      </div>
 
       <div id="search-box" class="search-box" data-empty="true">
         <svg class="search-icon" viewBox="0 0 16 16" aria-hidden="true">
