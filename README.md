@@ -56,6 +56,9 @@ Flarefox is neither a new browser nor an extension. It runs in Firefox's privile
   plus discarding, history, new tab, gestures and sync options.
 - **Settings sync** — when signed in to a Firefox Account, Flarefox settings travel with Firefox Sync and are
   merged per setting by modification time across your computers.
+- **Pinned tabs sync** — pin a site on one computer and it shows up pinned on the others (unloaded until you click it),
+  in the same order; unpin it and it is unpinned everywhere (the tab stays open). Through the same Firefox Sync, roughly
+  every 10 minutes or when you choose "Sync Now".
 
 The UI follows Firefox's language: Chinese in a Chinese Firefox, English otherwise.
 

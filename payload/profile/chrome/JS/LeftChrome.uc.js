@@ -3599,6 +3599,15 @@
     }
   }
 
+  /** 固定标签页跨设备同步（FlarefoxPinSync.sys.mjs，v0.7.34）：监听本窗口的固定 / 取消固定 / 关闭 / 移动。 */
+  function bindPinSync() {
+    try {
+      loadFlarefoxModule(PIN_SYNC_MODULE_URL)?.initPinSync(win);
+    } catch (e) {
+      logAlways("pin sync", e);
+    }
+  }
+
   /** 取得（必要时创建）挂在 #mainPopupSet 下的弹出菜单。 */
   function getActionPopup(id, onShowing) {
     let popup = $(id);
@@ -3832,6 +3841,7 @@
   const NEWTAB_MODULE_URL = "chrome://flarefox/content/modules/FlarefoxNewTab.sys.mjs";
   const URLBAR_FULL_MODULE_URL = "chrome://flarefox/content/modules/FlarefoxUrlbarFull.sys.mjs";
   const GESTURES_MODULE_URL = "chrome://flarefox/content/modules/FlarefoxGestures.sys.mjs";
+  const PIN_SYNC_MODULE_URL = "chrome://flarefox/content/modules/FlarefoxPinSync.sys.mjs";
   const SIDEBERY_MARK_RULE = {
     selector: '.Tab[data-discarded="true"] .title::before',
     cssVar: "content",
@@ -4242,6 +4252,7 @@
       layout("boot");
       bindUrlbarFullView();
       bindGestures();
+      bindPinSync();
       watchSidebar();
       bindTabSync();
       bindFlarefoxModules();

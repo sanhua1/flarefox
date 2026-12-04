@@ -473,7 +473,7 @@ function setupMenus(win) {
         lazyTabTitle: cm.linkTextStr || cm.linkURL,
         inBackground: true,
         relatedToCurrent: true,
-        index: sel._tPos + 1,
+        index: sel.index + 1,
         userContextId: Number(sel.getAttribute("usercontextid") || 0),
         triggeringPrincipal: cm.principal || Services.scriptSecurityManager.getSystemPrincipal(),
       });
@@ -511,7 +511,8 @@ function setupMenus(win) {
       const hide = !settings.enabled || !tabs.length;
       for (const el of [sep, unload, protect, never]) el.hidden = hide;
       if (hide) return;
-      protect.setAttribute("checked", String(tabs.every(isProtected)));
+      // Firefox 160+ 的 menuitem 只看 [checked] 是否存在，checked="false" 也会显示为勾选
+      protect.toggleAttribute("checked", tabs.every(isProtected));
       unload.disabled = tabs.every((t) => t.selected || isDiscarded(t));
       never.disabled = !tabs.some((t) => DISCARDABLE_URL_RE.test(tabUrl(t)));
     });

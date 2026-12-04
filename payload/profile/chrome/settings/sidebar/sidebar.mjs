@@ -536,7 +536,7 @@ elViewport.addEventListener("contextmenu", (e) => {
   const tabId = findTabIdFromEvent(e);
   if (!tabId) return;
   e.preventDefault();
-  ctrl.openNativeContextMenu(tabId, e.screenX, e.screenY);
+  ctrl.openNativeContextMenu(tabId, e.screenX, e.screenY, e);
 });
 
 elPinned.addEventListener("click", (e) => {
@@ -563,7 +563,7 @@ elPinned.addEventListener("contextmenu", (e) => {
   const tabId = findTabIdFromEvent(e);
   if (!tabId) return;
   e.preventDefault();
-  ctrl.openNativeContextMenu(tabId, e.screenX, e.screenY);
+  ctrl.openNativeContextMenu(tabId, e.screenX, e.screenY, e);
 });
 
 // ---------------------------------------------------------------------------

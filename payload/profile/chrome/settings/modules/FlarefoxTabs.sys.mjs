@@ -1219,18 +1219,31 @@ class WindowTreeController {
     }
   }
 
-  openNativeContextMenu(tabId, screenX, screenY) {
+  openNativeContextMenu(tabId, screenX, screenY, triggerEvent = null) {
     const tab = this.getTabById(tabId);
     const menu = this.win.document.getElementById("tabContextMenu");
     if (!tab || !menu) return false;
     try {
+      // TabContextMenu.updateContextMenu() 在 popupshowing 时用 triggerNode.tab || triggerNode.closest("tab")
+      // 重新算 contextTab，找不到就回退到当前标签——之前右键侧栏任何一行，菜单都作用在当前标签上。
+      // 所以把侧栏的 contextmenu 事件当 triggerEvent 传进去，并在它的目标元素上挂 .tab。
+      const trigger = triggerEvent?.target;
+      if (trigger) {
+        trigger.tab = tab;
+        const cleanup = (ev) => {
+          if (ev.target !== menu) return;
+          menu.removeEventListener("popuphidden", cleanup);
+          if (trigger.tab === tab) delete trigger.tab;
+        };
+        menu.addEventListener("popuphidden", cleanup);
+      }
       // Firefox 161 起标签右键菜单的文字是懒加载的：原生标签栏在首次右键时调用 translateTabContextMenu()
       // 插入 browser/tabContextMenu.ftl。侧栏直接打开菜单，必须先调用，否则菜单项没有文字。
       this.gBrowser.translateTabContextMenu?.();
       if (this.win.TabContextMenu) {
         this.win.TabContextMenu.contextTab = tab;
       }
-      menu.openPopupAtScreen(Math.round(screenX), Math.round(screenY), true);
+      menu.openPopupAtScreen(Math.round(screenX), Math.round(screenY), true, triggerEvent);
       return true;
     } catch (e) {
       console.error("[FlarefoxTabs] openNativeContextMenu failed", e);

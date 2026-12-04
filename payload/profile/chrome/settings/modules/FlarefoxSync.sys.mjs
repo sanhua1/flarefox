@@ -92,6 +92,8 @@ const SPECS = [
   { pref: "flarefox.newtab.styles.v1", group: "newtabStyles", mode: "object" },
   // 鼠标手势：设置逐字段；手势列表 gestures 是一个字段（整张表一起同步）
   { pref: "flarefox.gestures.v1", group: "gestures", mode: "object", defaults: () => lazy.GESTURES_DEFAULTS },
+  // 固定标签页（FlarefoxPinSync，v0.7.34）：以网址为字段逐个合并，取消固定写 { pinned: false } 墓碑
+  { pref: "flarefox.pinned.v1", group: "pinned", mode: "object" },
 ];
 const SPEC_BY_GROUP = new Map(SPECS.map((s) => [s.group, s]));
 /** 旧版（v0.7.0）直接同步的 pref：需要撤销其控制 pref。 */
