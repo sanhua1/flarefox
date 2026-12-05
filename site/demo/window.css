@@ -1,0 +1,166 @@
+/* Flarefox window for the website demos.
+ * Geometry = the real upper-left chrome measured by tools/checks/site-reference.js (CSS px, Windows, 2026-12-04):
+ *   --uc-pad 4, row 1 (title-bar buttons + toolbar buttons) y 7.7 h 26, button row y 36.7 h 26,
+ *   address bar y 65.7 h 24 (radius 24), extensions row y 92.7 h 32 (32px buttons, 18px icons),
+ *   toolbar buttons 24 × 26 with 16px icons, title-bar buttons 20 × 26, chrome height 129,
+ *   sidebar x 6 y 129 w 293, sidebar box w 299, splitter w 4, page from x 303.
+ * Colours = the author's Flarefox (dark window, rose accent) as Firefox reports them (--uc-* / --flarefox-*).
+ */
+:root {
+  --uc-pad: 4px;
+  --uc-gap: 3px;
+  --uc-chrome-bg: rgb(26, 26, 26);
+  --uc-chrome-fg: rgb(249, 249, 250);
+  --uc-frame-bg: rgb(26, 26, 26);
+  --uc-search-bg: rgba(231, 61, 99, 0.56);
+  --uc-search-fg: rgb(249, 249, 250);
+  --uc-tab-highlight: rgb(231, 61, 99);
+  --flarefox-accent: rgb(231, 61, 99);
+  --flarefox-accent-text: rgb(255, 255, 255);
+  --flarefox-hover: rgb(40, 40, 40);
+  --ff-active-fg: rgb(255, 255, 255);
+  --uc-urlbar-height: 24px;
+  --toolbarbutton-border-radius: 24px;
+  --chrome-content-separator-color: rgb(62, 62, 62);
+  /* Firefox's own dark theme (classic layout at the start of the hero scene) */
+  --ff-frame: rgb(28, 27, 34);
+  --ff-toolbar: rgb(43, 42, 51);
+  --ff-tab-selected: rgb(66, 65, 77);
+  --ff-field: rgb(28, 27, 34);
+  --ff-text: rgb(251, 251, 254);
+  --font: "Microsoft YaHei UI", "Segoe UI", system-ui, -apple-system, "PingFang SC", sans-serif;
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: var(--uc-chrome-bg); }
+body { font: 12px var(--font); color: var(--uc-chrome-fg); -webkit-font-smoothing: antialiased; }
+.win { position: relative; width: 100%; height: 100%; overflow: hidden; background: var(--uc-chrome-bg); }
+.win > * { position: absolute; left: 0; top: 0; }
+[hidden] { display: none !important; }
+
+/* ---------- classic Firefox ---------- */
+.ff-strip { width: 100%; height: 44px; background: var(--ff-frame); z-index: 1; }
+.ff-navbar { top: 44px; width: 100%; height: 40px; background: var(--ff-toolbar); border-bottom: 1px solid rgba(0, 0, 0, 0.35); z-index: 1; }
+#ff-tabs { z-index: 6; width: 0; height: 0; }
+.fly-tab {
+  position: absolute; left: 0; top: 0; display: flex; align-items: center; gap: 8px; padding: 0 10px;
+  color: var(--ff-text); font-size: 12px; white-space: nowrap; overflow: hidden; border-radius: 4px;
+  transition: background-color 0.18s, box-shadow 0.18s, border-radius 0.18s, color 0.18s;
+}
+.fly-tab img { width: 16px; height: 16px; flex: none; }
+.fly-tab span { flex: 1; overflow: hidden; text-overflow: ellipsis; }
+.fly-tab .x { flex: none; width: 16px; height: 16px; opacity: 0.8; }
+.fly-tab.selected { background: var(--ff-tab-selected); box-shadow: 0 0 4px rgba(0, 0, 0, 0.4); }
+/* while flying into the sidebar the tab takes the sidebar row look */
+.fly-tab.as-row { border-radius: 5px; padding: 0 6px; gap: 6px; font-size: 13px; color: var(--uc-chrome-fg); background: transparent; box-shadow: none; }
+.fly-tab.as-row.selected { background: var(--flarefox-accent); color: #fff; }
+.fly-tab.as-row .x { display: none; }
+.fly-tab.is-pinned { padding: 0; justify-content: center; }
+.fly-tab.is-pinned span, .fly-tab.is-pinned .x { display: none; }
+
+/* ---------- Flarefox left column ---------- */
+.sidebar-box { width: 299px; height: 100%; background: var(--uc-chrome-bg); z-index: 2; }
+.sidebar-splitter { width: 4px; height: 100%; background: var(--uc-chrome-bg); z-index: 2; border-right: 1px solid var(--chrome-content-separator-color); }
+.sidebar-frame { left: 6px; top: 129px; width: 293px; height: calc(100% - 129px); border: 0; z-index: 3; background: transparent; }
+
+.page { overflow: hidden; background: #fff; z-index: 1; }
+.page-scroll { will-change: transform; }
+.page-load { position: absolute; left: 0; top: 0; height: 2px; width: 100%; background: var(--flarefox-accent); transform-origin: left; transform: scaleX(0); opacity: 0; }
+
+/* title-bar buttons: the same radial-gradient discs Flarefox draws */
+.lights { display: flex; z-index: 7; }
+.light { width: 20px; height: 26px; }
+.light.is-close { background: radial-gradient(circle, rgb(255, 95, 87) 0 5px, rgb(224, 68, 62) 5.5px 6px, transparent 6.5px); }
+.light.is-min { background: radial-gradient(circle, rgb(254, 188, 46) 0 5px, rgb(216, 155, 36) 5.5px 6px, transparent 6.5px); }
+.light.is-max { background: radial-gradient(circle, rgb(40, 200, 64) 0 5px, rgb(29, 167, 52) 5.5px 6px, transparent 6.5px); }
+
+#buttons { z-index: 7; width: 0; height: 0; }
+.tbtn {
+  position: absolute; left: 0; top: 0; width: 24px; height: 26px; display: grid; place-items: center;
+  border-radius: var(--toolbarbutton-border-radius);
+}
+.tbtn img { width: 16px; height: 16px; }
+.tbtn.ext img { width: 18px; height: 18px; }
+.tbtn.classic { border-radius: 4px; }
+.tbtn.hover { background: var(--flarefox-hover); }
+/* Firefox icons are baked white (tools/build-site.mjs); in light mode darken them to the toolbar text colour */
+:root[data-theme="light"] .tbtn:not(.extension-brand) img,
+:root[data-theme="light"] .url-icon,
+:root[data-theme="light"] .fly-tab img.x { filter: invert(0.92); }
+
+/* ---------- address bar ---------- */
+.uc-row2 { z-index: 9; }
+#urlbar { position: absolute; inset: 0; }
+#urlbar > .urlbar-background {
+  position: absolute; inset: 0; border-radius: var(--url-radius, 24px);
+  background: var(--url-bg, var(--uc-search-bg));
+  border: 0.67px solid var(--url-border, var(--url-border-default, rgba(249, 249, 250, 0.24)));
+}
+#urlbar > .urlbar-input-container {
+  position: relative; display: flex; align-items: center; gap: 5px; height: 100%; padding: 0 6px 0 7px;
+  color: var(--uc-search-fg);
+}
+.url-icon { width: 14px; height: 14px; flex: none; }
+.urlbar-input-box { flex: 1; min-width: 0; overflow: hidden; }
+.url-text {
+  display: block; white-space: nowrap; overflow: hidden; font-size: var(--url-font, 11px);
+  -webkit-mask-image: linear-gradient(to left, transparent, #000 18px); mask-image: linear-gradient(to left, transparent, #000 18px);
+}
+.url-text .dim { opacity: 0.62; }
+#urlbar.classic > .urlbar-input-container { padding: 0 8px; gap: 8px; }
+#urlbar.classic .url-text { font-size: 13px; }
+
+/* ---------- gestures (same look as FlarefoxGestures.sys.mjs beginOverlay) ---------- */
+#flarefox-gesture-trail { pointer-events: none; z-index: 40; width: 100%; height: 100%; }
+#flarefox-gesture-label {
+  display: none; pointer-events: none; z-index: 41; transform: translate(-50%, -50%);
+  padding: 10px 18px; border-radius: 12px; background: rgba(24, 24, 27, 0.82); color: #fff;
+  font: 600 16px/1.3 system-ui, var(--font); white-space: nowrap; box-shadow: 0 4px 18px rgba(0, 0, 0, 0.28);
+  flex-direction: column; align-items: center; gap: 2px;
+}
+#flarefox-gesture-label .arrows { font-size: 20px; letter-spacing: 2px; }
+
+/* ---------- tab context menu (Firefox menupopup, Flarefox popup colours; item metrics measured) ---------- */
+.menupopup {
+  z-index: 50; min-width: 212px; padding: 4px; border-radius: 8px;
+  background: var(--menu-bg, rgb(37, 37, 37)); color: var(--menu-fg, rgb(249, 249, 250)); border: 1px solid var(--menu-border, rgb(72, 72, 72));
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5); font: 12px var(--font);
+}
+.menuitem { position: relative; display: flex; align-items: center; height: 29.5px; padding: 6px 12px 6px 30px; border-radius: 4px; white-space: nowrap; }
+.menuitem.disabled { color: color-mix(in srgb, currentColor 40%, transparent); }
+.menuitem.hover { background: color-mix(in srgb, currentColor 12%, transparent); }
+.menuitem.submenu::after { content: ""; position: absolute; right: 10px; width: 6px; height: 6px; border: solid currentColor; border-width: 1.5px 1.5px 0 0; transform: rotate(45deg); opacity: 0.8; }
+.menuitem.checkbox::before { content: ""; position: absolute; left: 10px; width: 12px; height: 12px; }
+.menuitem.checked::before { content: "✓"; font-size: 12px; line-height: 12px; }
+.menuseparator { height: 1px; margin: 4px 6px; background: color-mix(in srgb, currentColor 16%, transparent); }
+:root[data-theme="light"] .menupopup { box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18); }
+
+/* ---------- cursor ---------- */
+.cursor { z-index: 60; width: 22px; height: 22px; pointer-events: none; filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.55)); transition: opacity 0.2s; }
+.cursor svg { width: 22px; height: 22px; transition: transform 0.12s; }
+.cursor .ripple { position: absolute; left: -9px; top: -9px; width: 22px; height: 22px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, 0.85); opacity: 0; }
+.cursor.down svg { transform: scale(0.86); }
+.cursor.down .ripple { animation: ripple 0.45s ease-out; }
+@keyframes ripple { from { opacity: 1; transform: scale(0.4); } to { opacity: 0; transform: scale(1.6); } }
+
+/* ---------- the web page (content, not browser UI): a plain light site ---------- */
+.site { width: 100%; font: 14px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; color: #1f2328; }
+.site-head { height: 56px; display: flex; align-items: center; gap: 14px; padding: 0 28px; background: #f6f8fa; border-bottom: 1px solid #d1d9e0; }
+.site-head .logo { width: 26px; height: 26px; border-radius: 50%; background: #1f2328; }
+.site-head .nav { height: 10px; width: 64px; border-radius: 5px; background: #d1d9e0; }
+.site-head .search { margin-left: auto; height: 28px; width: 220px; border-radius: 6px; border: 1px solid #d1d9e0; background: #fff; }
+.site-body { padding: 28px 40px; }
+.site-kicker { height: 10px; width: 110px; border-radius: 5px; background: #0969da; opacity: 0.8; }
+.site-h1 { margin: 14px 0 6px; font-size: 26px; font-weight: 700; letter-spacing: -0.01em; }
+.site-sub { color: #59636e; margin-bottom: 20px; }
+.site-hero { height: 180px; border-radius: 10px; margin-bottom: 22px; background: linear-gradient(120deg, #ffd8a8, #ffa8a8 45%, #d0bfff); }
+.site-line { height: 10px; border-radius: 5px; background: #e6eaef; margin: 12px 0; }
+.site-line.w80 { width: 80%; } .site-line.w60 { width: 60%; } .site-line.w90 { width: 90%; }
+.site-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin: 22px 0; }
+.site-card { height: 96px; border-radius: 8px; border: 1px solid #d1d9e0; background: #f6f8fa; }
+.site-foot { margin: 30px 0 40px; color: #59636e; text-align: center; font-size: 12px; }
+.site.alt .site-hero { background: linear-gradient(120deg, #b2f2bb, #96f2d7 45%, #a5d8ff); }
+.site.alt .site-kicker { background: #1a7f37; }
+.site.wiki .site-hero { background: linear-gradient(120deg, #e9ecef, #ced4da); }
+.site.wiki .site-head .logo { border-radius: 4px; background: #fff; border: 1px solid #a2a9b1; }
+.site.wiki .site-kicker { background: #36c; }

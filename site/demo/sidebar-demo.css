@@ -1,0 +1,22 @@
+/* Demo-only additions; nothing here changes how the real sidebar looks. */
+html,
+body {
+  overflow: hidden;
+}
+
+/* not interactive: the website drives it */
+.sidebar-root,
+.sidebar-root * {
+  cursor: default !important;
+  pointer-events: none !important;
+}
+
+/* fade the whole sidebar in (website hero: tabs flying in from the horizontal strip) */
+.sidebar-root {
+  transition: opacity 0.2s;
+}
+
+/* light mode: Firefox icons are baked white (tools/build-site.mjs), darken them to the text colour */
+:root[data-theme="light"] img[src*="/firefox/"] {
+  filter: invert(0.92);
+}

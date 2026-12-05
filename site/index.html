@@ -1,0 +1,292 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Flarefox — a more elegant, efficient Firefox</title>
+  <meta name="description" content="Flarefox reshapes Firefox's own interface: controls in the upper-left corner, a native tree-tabs sidebar, automatic tab discarding, full-page history and mouse gestures. One command to install." />
+  <meta name="theme-color" content="#faf9f5" />
+  <link rel="icon" href="assets/img/flarefox.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="assets/css/site.css" />
+  <!-- Language is decided before first paint to avoid a flash of the wrong language -->
+  <script>
+    (function () {
+      var q = new URLSearchParams(location.search).get("lang");
+      var s = null; try { s = localStorage.getItem("flarefox-lang"); } catch (e) {}
+      var l = q || s || ((navigator.language || "").toLowerCase().indexOf("zh") === 0 ? "zh" : "en");
+      document.documentElement.lang = l === "zh" ? "zh-CN" : "en";
+      document.documentElement.dataset.lang = l === "zh" ? "zh" : "en";
+      var t = new URLSearchParams(location.search).get("theme");
+      if (!t) try { t = localStorage.getItem("flarefox-demo-theme"); } catch (e) {}
+      document.documentElement.dataset.demoTheme = t === "light" ? "light" : "dark";
+      if (window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches) document.documentElement.classList.add("reduced");
+    })();
+  </script>
+  <script src="assets/js/engine.js" defer></script>
+  <script src="assets/js/i18n.js" defer></script>
+  <script src="assets/js/scene-hero.js" defer></script>
+  <script src="assets/js/scene-tree.js" defer></script>
+  <script src="assets/js/scene-discard.js" defer></script>
+  <script src="assets/js/scene-urlbar.js" defer></script>
+  <script src="assets/js/scene-gestures.js" defer></script>
+  <script src="assets/js/showcase.js" defer></script>
+  <script src="assets/js/main.js" defer></script>
+</head>
+<body>
+  <!-- ───────── nav ───────── -->
+  <header class="nav">
+    <a class="brand" href="#top"><img src="assets/img/flarefox.svg" alt="" width="24" height="24" /><span>Flarefox</span></a>
+    <nav class="nav-links">
+      <a href="#features" data-zh="功能">Features</a>
+      <a href="#why" data-zh="缘起">Why</a>
+      <a href="#install" data-zh="安装">Install</a>
+    </nav>
+    <div class="nav-actions">
+      <button class="theme-btn" type="button" aria-label="Demo windows: dark / light" title="Demo windows: dark / light" data-zh-title="演示窗口：深色 / 浅色"><span data-t="dark"><i data-icon="moon"></i></span><span data-t="light"><i data-icon="sun"></i></span></button>
+      <button class="lang-btn" type="button" aria-label="Switch language"><span data-l="en">EN</span><span data-l="zh">中</span></button>
+      <a class="gh-btn" href="https://github.com/sanhua1/flarefox" target="_blank" rel="noopener" aria-label="GitHub"><i data-icon="github"></i></a>
+    </div>
+  </header>
+
+  <main id="top">
+    <!-- ───────── hero ───────── -->
+    <section class="hero">
+      <img class="hero-logo" src="assets/img/flarefox.svg" alt="Flarefox logo" width="88" height="88" />
+      <h1 class="hero-title display">
+        <span data-zh="Flarefox，">Flarefox,</span><br />
+        <span class="soft" data-zh="更加优雅高效的 Firefox。">a more elegant, efficient Firefox.</span>
+      </h1>
+      <p class="hero-sub" data-zh="控件收进左上角，标签排在侧栏的一棵树里。一行命令，装进你正在用的 Firefox。">
+        Keep your controls in the upper-left corner and your tabs in a sidebar tree.
+        Add it to the Firefox you already use with one command.
+      </p>
+      <div class="hero-cta">
+        <a class="btn primary" href="#install" data-zh="一键安装">Install</a>
+        <a class="link-more" href="#features"><span data-zh="看功能演示">Explore features</span> <i data-icon="chevron"></i></a>
+      </div>
+      <p class="hero-meta"><span data-version>v0.7.34</span> · <span data-zh="开源 · Apache-2.0 · Windows / macOS / Linux">Open source · Apache-2.0 · Windows / macOS / Linux</span></p>
+      <figure class="hero-demo" data-demo="hero">
+        <div class="mock-fit" data-w="1100" data-h="660"><div class="mock"></div></div>
+        <figcaption class="demo-caption">
+          <span data-zh="工具栏和标签移到左侧，网页用满窗口高度。">Toolbars and tabs move to the left, giving the page the full window height.</span>
+          <button class="demo-motion" type="button" data-demo-motion>
+            <span class="motion-pause"><i data-icon="pause"></i><span data-zh="暂停演示">Pause demos</span></span>
+            <span class="motion-play"><i data-icon="play"></i><span data-zh="播放演示">Play demos</span></span>
+          </button>
+        </figcaption>
+      </figure>
+    </section>
+
+    <section class="section showcase" id="features" aria-labelledby="features-title">
+      <header class="showcase-heading">
+        <h2 class="section-title display" id="features-title" data-zh="看看 Flarefox 怎么用。">See how Flarefox works.</h2>
+        <button class="demo-motion" type="button" data-demo-motion>
+          <span class="motion-pause"><i data-icon="pause"></i><span data-zh="暂停演示">Pause demos</span></span>
+          <span class="motion-play"><i data-icon="play"></i><span data-zh="播放演示">Play demos</span></span>
+        </button>
+      </header>
+      <div class="showcase-layout">
+        <div class="showcase-controls">
+          <div class="feature-tabs" role="tablist" aria-labelledby="features-title">
+            <button class="feature-tab" type="button" id="feature-tree" role="tab" aria-controls="demo-tree" aria-selected="true" aria-labelledby="feature-tree-title">
+              <span class="feature-title" id="feature-tree-title" data-zh="树形标签">Tree tabs</span>
+              <span class="feature-detail" id="feature-tree-detail" data-zh="从哪个页面打开的，就挂在哪个页面下面。折叠、拖动或关闭，都能一次操作整枝。">Tabs stay under the pages they came from. Fold, move, or close a whole branch at once.</span>
+            </button>
+            <button class="feature-tab" type="button" id="feature-discard" role="tab" aria-controls="demo-discard" aria-selected="false" aria-labelledby="feature-discard-title" tabindex="-1">
+              <span class="feature-title" id="feature-discard-title" data-zh="自动休眠">Auto-unload</span>
+              <span class="feature-detail" id="feature-discard-detail" data-zh="闲置标签释放内存，继续保留在原处。播放声音或正在填写的页面会受到保护。">Idle tabs free up memory and stay in place. Tabs playing audio or holding unsaved form input are protected.</span>
+            </button>
+            <button class="feature-tab" type="button" id="feature-urlbar" role="tab" aria-controls="demo-urlbar" aria-selected="false" aria-labelledby="feature-urlbar-title" tabindex="-1">
+              <span class="feature-title" id="feature-urlbar-title" data-zh="完整地址栏">Address bar</span>
+              <span class="feature-detail" id="feature-urlbar-detail" data-zh="长网址折行显示，查询参数一行一个。移除跟踪参数后，就能复制干净链接。">Long URLs wrap and query parameters get one row each. Remove trackers and copy the clean link.</span>
+            </button>
+            <button class="feature-tab" type="button" id="feature-gestures" role="tab" aria-controls="demo-gestures" aria-selected="false" aria-labelledby="feature-gestures-title" tabindex="-1">
+              <span class="feature-title" id="feature-gestures-title" data-zh="鼠标手势">Gestures</span>
+              <span class="feature-detail" id="feature-gestures-detail" data-zh="按住右键画一下，就能后退、刷新、关标签或滚到底。新标签页、设置页和 PDF 里也能用。">Draw while holding the right button to go back, reload, close a tab, or scroll to the bottom. It works on new tabs, settings pages, and PDFs.</span>
+            </button>
+          </div>
+          <p class="feature-mobile-detail" aria-hidden="true"></p>
+        </div>
+        <div class="showcase-views">
+          <div class="feature-stack">
+            <section class="feature-panel" id="demo-tree" data-demo="tree" data-active role="tabpanel" aria-labelledby="feature-tree" aria-describedby="feature-tree-detail" tabindex="0">
+              <div class="mock-fit" data-w="760" data-h="640"><div class="mock"></div></div>
+              <p class="feature-note" data-zh="标签层级随 Firefox 会话保存，重启后照样恢复。">The tree is saved with your Firefox session and restored on restart.</p>
+            </section>
+            <section class="feature-panel" id="demo-discard" data-demo="discard" role="tabpanel" aria-labelledby="feature-discard" aria-describedby="feature-discard-detail" aria-hidden="true" inert>
+              <div class="mock-fit" data-w="760" data-h="720"><div class="mock"></div></div>
+              <div class="meter" aria-hidden="true">
+                <div class="meter-values">
+                  <span><span data-zh="闲置">Idle</span> <strong data-meter-clock>+00:00</strong></span>
+                  <span><span data-zh="内存">Memory</span> <strong data-meter-mem>0 GB</strong></span>
+                </div>
+                <div class="meter-bar"><i data-meter-bar></i></div>
+                <p class="feature-note" data-zh="演示数据 · 标签闲置 15 分钟后休眠。">Illustrative data · tabs unload after 15 idle minutes.</p>
+              </div>
+            </section>
+            <section class="feature-panel" id="demo-urlbar" data-demo="urlbar" role="tabpanel" aria-labelledby="feature-urlbar" aria-describedby="feature-urlbar-detail" aria-hidden="true" inert>
+              <div class="mock-fit" data-w="760" data-h="640"><div class="mock"></div></div>
+              <p class="feature-note" data-zh="参数表会标出 <code>utm_*</code>、<code>fbclid</code> 等常见的跟踪参数。">The table flags common trackers, including <code>utm_*</code> and <code>fbclid</code>.</p>
+            </section>
+            <section class="feature-panel" id="demo-gestures" data-demo="gestures" role="tabpanel" aria-labelledby="feature-gestures" aria-describedby="feature-gestures-detail" aria-hidden="true" inert>
+              <div class="mock-fit" data-w="760" data-h="640"><div class="mock"></div></div>
+              <p class="feature-note" data-zh="<kbd>←</kbd> 后退 · <kbd>↺</kbd> 刷新 · <kbd>✕</kbd> 关闭标签 · <kbd>←↓</kbd> 滚到底部"><kbd>←</kbd> Back · <kbd>↺</kbd> Reload · <kbd>✕</kbd> Close tab · <kbd>←↓</kbd> Scroll to bottom</p>
+            </section>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ───────── why ───────── -->
+    <section class="section" id="why">
+      <div class="section-head center">
+        <p class="eyebrow" data-zh="缘起">Why Flarefox</p>
+        <h2 class="section-title display" data-zh="起点，是两个很简单的感受。">It started with two simple feelings.</h2>
+      </div>
+
+      <div class="origin">
+        <article class="origin-card reveal">
+          <div class="origin-visual top-space" aria-hidden="true"><i class="bar"></i><i class="bar"></i><i class="page"></i></div>
+          <p class="origin-num" data-zh="其一">One</p>
+          <h3 class="display" data-zh="不喜欢顶部空间被占掉。">The top of the screen shouldn't be taken.</h3>
+          <p data-zh="标签栏加导航栏，两整条横在每一页的上方。宽屏上，大半截是空的；而网页，正需要那一段高度。">A tab strip and a navigation bar sit above every page. On a wide screen most of them is empty — and that height is exactly what the page needs.</p>
+        </article>
+        <article class="origin-card reveal">
+          <div class="origin-visual tree" aria-hidden="true"><i style="--d:0"></i><i style="--d:1"></i><i style="--d:1"></i><i style="--d:0" class="on"></i><i style="--d:1"></i><i style="--d:2"></i></div>
+          <p class="origin-num" data-zh="其二">Two</p>
+          <h3 class="display" data-zh="侧边的树状标签，<br>极其高效、优雅。">Tree tabs in a sidebar are remarkably efficient — and elegant.</h3>
+          <p data-zh="从哪个页面打开的，就挂在哪个页面下面。标题完整可读，一整枝可以折叠、拖走、一起关掉，几十个标签也井井有条。">Every tab hangs under the page it came from. Titles stay readable, and a whole branch folds, moves or closes at once — dozens of tabs, still in order.</p>
+        </article>
+      </div>
+
+      <p class="origin-then reveal" data-zh="于是 Flarefox 把 Firefox 的控件收进左上角，把标签交给侧栏里的一棵树——并且不是用扩展，而是直接改造 Firefox 自己的界面。">
+        So Flarefox moves Firefox's controls into the upper-left corner and gives the tabs a tree in the sidebar —
+        not as an extension, but by reshaping Firefox's own interface.
+      </p>
+
+      <div class="arch reveal">
+        <div class="arch-col">
+          <p class="arch-title" data-zh="用扩展做树形标签">Tree tabs as an extension</p>
+          <div class="arch-flow">
+            <span class="node">sidebar page</span><span class="wire">⇄</span><span class="node dim">WebExtension API</span><span class="wire">⇄</span><span class="node dim">IPC</span><span class="wire">⇄</span><span class="node">Firefox</span>
+          </div>
+          <ul class="arch-notes">
+            <li data-zh="隔着沙盒，数据靠异步消息传递">Sandboxed; data travels through async messages</li>
+            <li data-zh="启动时侧栏先空白，再慢慢填上">The sidebar starts blank and fills in later</li>
+            <li data-zh="about: 页面和新标签页里无法运行">Cannot run on about: pages or the new tab page</li>
+          </ul>
+        </div>
+        <div class="arch-col hot">
+          <p class="arch-title">Flarefox</p>
+          <div class="arch-flow">
+            <span class="node">sidebar</span><span class="wire">⇄</span><span class="node">gBrowser · SessionStore · Places</span>
+          </div>
+          <ul class="arch-notes">
+            <li data-zh="运行在 Firefox 的特权界面层（fx-autoconfig）">Runs in Firefox's privileged UI layer (fx-autoconfig)</li>
+            <li data-zh="直接读写原生标签数据，不闪烁，重启后层级还在">Works on native tab data — no flicker, the tree survives restarts</li>
+            <li data-zh="原生右键菜单；新标签页、设置页、PDF 里都能用">Native menus; works on the new tab page, settings and PDFs</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- ───────── more ───────── -->
+    <section class="section alt">
+      <div class="section-head center">
+        <p class="eyebrow" data-zh="还有更多">And more</p>
+        <h2 class="section-title display" data-zh="细节，也都照顾到了。">The details are taken care of, too.</h2>
+      </div>
+      <div class="more-grid">
+        <article class="more-card reveal">
+          <div class="more-visual cal" aria-hidden="true"></div>
+          <h3 data-zh="全页历史记录">Full-page history</h3>
+          <p data-zh="日 / 月视图、日历、站点筛选、搜索、批量删除。可选接管 Ctrl+H。">Day and month views, calendar, per-site filter, search, bulk delete. Can take over Ctrl+H.</p>
+        </article>
+        <article class="more-card reveal">
+          <div class="more-visual newtab" aria-hidden="true">
+            <div class="nt-clock" data-clock>12:00</div>
+            <div class="nt-date" data-date></div>
+            <div class="nt-search"><i data-icon="search"></i><span class="nt-engine" data-engine>Google</span><kbd>Tab</kbd></div>
+          </div>
+          <h3 data-zh="新标签页">New tab page</h3>
+          <p data-zh="大时钟、农历、搜索框（Tab 切换引擎）、分组图标、必应每日壁纸。">A big clock, a search box (Tab switches engines), grouped shortcuts, Bing wallpaper of the day.</p>
+        </article>
+        <article class="more-card reveal">
+          <div class="more-visual bm" aria-hidden="true">
+            <div class="bm-switch"><span data-zh="标签">Tabs</span><span data-zh="书签">Bookmarks</span><i class="bm-knob"></i></div>
+            <div class="bm-keys"><kbd>Ctrl</kbd><kbd>B</kbd></div>
+          </div>
+          <h3 data-zh="侧栏书签">Bookmarks in the sidebar</h3>
+          <p data-zh="一键在标签和书签之间切换。原生书签和右键菜单，标签可以直接拖进去。">Switch between tabs and bookmarks in one click. Native bookmarks and menus; drag tabs straight in.</p>
+        </article>
+        <article class="more-card reveal">
+          <div class="more-visual look" aria-hidden="true">
+            <div class="look-prev"><i></i><i></i><i></i><i></i></div>
+            <div class="look-slider"><b></b></div>
+          </div>
+          <h3 data-zh="所见即所得的外观">Live appearance editor</h3>
+          <p data-zh="按钮布局、配色、侧栏像素级布局，旁边就是实时预览。">Button layout, colors and pixel-level sidebar layout, with a live preview beside them.</p>
+        </article>
+        <article class="more-card reveal">
+          <div class="more-visual sync" aria-hidden="true">
+            <div class="dev"><i class="tg"></i></div><div class="wire-line"><b></b></div><div class="dev"><i class="tg late"></i></div>
+          </div>
+          <h3 data-zh="设置同步">Settings sync</h3>
+          <p data-zh="登录 Firefox 账号，多台电脑之间按每一项的修改时间自动合并。">Signed in to Firefox Sync, settings merge across computers, setting by setting.</p>
+        </article>
+        <article class="more-card reveal">
+          <div class="more-visual chips" aria-hidden="true">
+            <span>about:newtab</span><span>about:addons</span><span>about:preferences</span><span>PDF</span>
+          </div>
+          <h3 data-zh="扩展进不去的地方">Where extensions can't go</h3>
+          <p data-zh="手势和侧栏在 Firefox 自带页面里照常工作。界面跟随 Firefox 显示中文或英文。">Gestures and the sidebar keep working on Firefox's own pages. The UI follows Firefox: Chinese or English.</p>
+        </article>
+      </div>
+    </section>
+
+    <!-- ───────── install ───────── -->
+    <section class="section" id="install">
+      <div class="section-head center">
+        <p class="eyebrow" data-zh="安装">Install</p>
+        <h2 class="section-title display" data-zh="一行命令，就装好了。">One line, and it's done.</h2>
+        <p class="section-lead" data-zh="需要 Firefox 正式版。装了 Sidebery 请先卸载，在用手势扩展请先停用。安装时 Firefox 会正常退出、再自动打开，标签都会保留。">
+          Needs Firefox (release channel). Remove Sidebery first, and disable any gesture extension.
+          Firefox quits normally during installation and reopens afterwards, with your tabs kept.
+        </p>
+      </div>
+      <div class="install reveal">
+        <div class="os-tabs" role="tablist">
+          <button role="tab" data-os="win" class="on">Windows</button>
+          <button role="tab" data-os="mac">macOS</button>
+          <button role="tab" data-os="linux">Linux</button>
+        </div>
+        <div class="os-pane on" data-os="win">
+          <p class="os-hint" data-zh="打开 <b>PowerShell</b>（不需要管理员），粘贴运行：">Open <b>PowerShell</b> (no administrator needed) and run:</p>
+          <div class="code"><pre>irm https://raw.githubusercontent.com/sanhua1/flarefox/main/install.ps1 -OutFile $env:TEMP\flarefox-install.ps1; powershell -NoProfile -ExecutionPolicy Bypass -File $env:TEMP\flarefox-install.ps1</pre><button class="copy" type="button" aria-label="Copy"><i data-icon="copy"></i></button></div>
+        </div>
+        <div class="os-pane" data-os="mac">
+          <p class="os-hint" data-zh="打开<b>“终端”</b>，粘贴运行：">Open <b>Terminal</b> and run:</p>
+          <div class="code"><pre>curl -fsSL https://raw.githubusercontent.com/sanhua1/flarefox/main/install.sh | bash</pre><button class="copy" type="button" aria-label="Copy"><i data-icon="copy"></i></button></div>
+        </div>
+        <div class="os-pane" data-os="linux">
+          <p class="os-hint" data-zh="支持官方压缩包和发行版原生包；<b>不支持 Snap / Flatpak 版</b>。">Official tarball and distro packages are supported; <b>Snap / Flatpak are not</b>.</p>
+          <div class="code"><pre>curl -fsSL https://raw.githubusercontent.com/sanhua1/flarefox/main/install.sh | bash</pre><button class="copy" type="button" aria-label="Copy"><i data-icon="copy"></i></button></div>
+        </div>
+        <ul class="install-facts">
+          <li><i data-icon="check"></i><span data-zh="改动前自动备份到 <code>flarefox-backups/</code>">Backs up replaced files to <code>flarefox-backups/</code></span></li>
+          <li><i data-icon="check"></i><span data-zh="不动你自己的 <code>user.js</code> 设置">Never touches your own <code>user.js</code> settings</span></li>
+          <li><i data-icon="check"></i><span data-zh="再运行一次即更新">Run it again to update</span></li>
+        </ul>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="foot-brand"><img src="assets/img/flarefox.svg" alt="" width="20" height="20" /><span>Flarefox</span><span class="muted" data-version>v0.7.34</span></div>
+    <p class="muted" data-zh="Apache-2.0 开源。运行时加载器来自 <a href='https://github.com/MrOtherGuy/fx-autoconfig'>fx-autoconfig</a>（MPL-2.0）；部分图标来自 <a href='https://tabler.io/icons'>Tabler Icons</a>（MIT）；手势交互参考 Gesturefy。Flarefox 与 Mozilla 无关，Firefox 是 Mozilla 基金会的商标。">
+      Open source under Apache-2.0. Runtime loader from <a href="https://github.com/MrOtherGuy/fx-autoconfig">fx-autoconfig</a> (MPL-2.0); some icons from <a href="https://tabler.io/icons">Tabler Icons</a> (MIT); gesture behaviour inspired by Gesturefy.
+      Flarefox is not affiliated with Mozilla. Firefox is a trademark of the Mozilla Foundation.
+    </p>
+  </footer>
+</body>
+</html>

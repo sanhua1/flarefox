@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <!-- A Flarefox window for the website demos: the upper-left chrome is rebuilt from measurements of the real one
+         (tools/checks/site-reference.js) with Firefox's own icons; the sidebar is the real sidebar (sidebar.html);
+         the full-URL view uses the real urlbar-full.css; gestures draw like FlarefoxGestures.sys.mjs. -->
+    <link rel="stylesheet" href="window.css" />
+    <link rel="stylesheet" href="../ffx/urlbar/urlbar-full.css" />
+    <script type="module" src="window-demo.mjs"></script>
+  </head>
+  <body>
+    <div id="win" class="win">
+      <!-- classic Firefox (hero scene start): tab strip + navigation bar -->
+      <div id="ff-strip" class="ff-strip"></div>
+      <div id="ff-navbar" class="ff-navbar"></div>
+      <div id="ff-tabs"></div>
+
+      <!-- Flarefox: left column -->
+      <div id="sidebar-box" class="sidebar-box"></div>
+      <div id="sidebar-splitter" class="sidebar-splitter"></div>
+      <iframe id="sidebar" class="sidebar-frame" src="sidebar.html" title="" tabindex="-1"></iframe>
+
+      <div id="tabbrowser-tabbox" class="page">
+        <div class="page-scroll" id="page-scroll"></div>
+        <div class="page-load" id="page-load"></div>
+      </div>
+
+      <!-- upper-left chrome (absolutely placed so the hero scene can morph it) -->
+      <div id="lights" class="lights">
+        <span class="light is-close"></span><span class="light is-min"></span><span class="light is-max"></span>
+      </div>
+      <div id="buttons"></div>
+      <div id="uc-left-row2" class="uc-row2">
+        <div id="urlbar">
+          <div class="urlbar-background"></div>
+          <div class="urlbar-input-container">
+            <img id="trust-icon" class="url-icon" src="../ffx/firefox/trust-icon-active.svg" alt="" />
+            <img id="identity-icon" class="url-icon" src="../ffx/firefox/security.svg" alt="" />
+            <div class="urlbar-input-box"><span id="url-text" class="url-text"></span></div>
+            <img id="star-button" class="url-icon" src="../ffx/firefox/bookmark-hollow.svg" alt="" />
+          </div>
+        </div>
+      </div>
+
+      <canvas id="flarefox-gesture-trail"></canvas>
+      <div id="flarefox-gesture-label"><span class="arrows"></span><span class="name"></span></div>
+      <div id="tab-menu" class="menupopup" hidden></div>
+      <div id="cursor" class="cursor">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3l14 8l-6.5 1.5L9.5 19z" fill="#fff" stroke="#111" stroke-width="1.4" stroke-linejoin="round" /></svg>
+        <i class="ripple"></i>
+      </div>
+    </div>
+  </body>
+</html>

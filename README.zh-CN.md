@@ -1,4 +1,8 @@
 <p align="center">
+  <strong><a href="https://sanhua1.github.io/flarefox/">Flarefox 官网与交互演示</a></strong>
+</p>
+
+<p align="center">
   <img src="payload/profile/chrome/settings/icons/flarefox.svg" width="128" height="128" alt="Flarefox logo" />
 </p>
 
