@@ -931,7 +931,8 @@ body {
   animation: sb-spin 0.9s linear infinite;
 }
 
-#btn-sync:is([data-state="signed-out"], [data-state="unverified"], [data-state="login-failed"], [data-state="sync-off"], [data-state="prefs-off"])::after {
+#btn-sync:is([data-state="signed-out"], [data-state="unverified"], [data-state="login-failed"], [data-state="sync-off"], [data-state="prefs-off"])::after,
+#btn-settings[data-update="available"]::after {
   content: "";
   position: absolute;
   top: 3px;

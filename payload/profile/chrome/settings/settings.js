@@ -71,6 +71,7 @@ const TEXT = IS_ZH
       newtabTab: "新标签页",
       gesturesTab: "手势",
       syncTab: "同步",
+      updateTab: "更新",
       syncState: {
         ok: "已登录 Firefox 账号，设置同步正常。",
         disabled: "Flarefox 设置同步已关闭。",
@@ -159,6 +160,7 @@ const TEXT = IS_ZH
       newtabTab: "New tab",
       gesturesTab: "Gestures",
       syncTab: "Sync",
+      updateTab: "Updates",
       syncState: {
         ok: "Signed in to your Firefox Account; settings sync is working.",
         disabled: "Flarefox settings sync is turned off.",
@@ -229,21 +231,15 @@ let appearanceThemeDefaults = null;
 let colorDraftCache = {};
 let appearanceError = "";
 let activeTab = "appearance";
-let discard = null;
-let discardDefaults = null;
-let history = null;
-let historyDefaults = null;
-let newtab = null;
-let newtabDefaults = null;
-let gestures = null;
-let gesturesDefaults = null;
-let sync = null;
-let syncDefaults = null;
-let syncStatus = null;
-let tabs = null;
-let tabsDefaults = null;
+let discard = null, discardDefaults = null;
+let history = null, historyDefaults = null;
+let newtab = null, newtabDefaults = null;
+let gestures = null, gesturesDefaults = null;
+let sync = null, syncDefaults = null, syncStatus = null;
+let update = null, updateDefaults = null, updateStatus = null;
+let tabs = null, tabsDefaults = null;
 const MODULE_FORMS = buildModuleForms(IS_ZH);
-const TABS = ["appearance", "tabs", "discard", "history", "newtab", "gestures", "sync"];
+const TABS = ["appearance", "tabs", "discard", "history", "newtab", "gestures", "sync", "update"];
 let preview = null;
 let dragState = null;
 /** 侧栏宽度草稿（null = 未改动，应用时不触碰真实宽度）。 */
@@ -1109,6 +1105,7 @@ function renderModules() {
     if (name === "discard") discard = { ...discard, [key]: value };
     else if (name === "tabs") tabs = { ...tabs, [key]: value };
     else if (name === "sync") sync = { ...sync, [key]: value };
+    else if (name === "update") update = { ...update, [key]: value };
     else if (name === "newtab") newtab = { ...newtab, [key]: value };
     else if (name === "gestures") gestures = { ...gestures, [key]: value };
     else history = { ...history, [key]: value };
@@ -1130,6 +1127,7 @@ function renderModules() {
     ["newtab", newtab],
     ["gestures", gestures],
     ["sync", sync],
+    ["update", update],
   ]) {
     const box = document.querySelector(`#${name}-form`);
     renderModuleForm(box, MODULE_FORMS[name], draft, mk(name), onAction);
@@ -1163,7 +1161,8 @@ function selectTab(tab) {
     (activeTab === "history" && !historyDefaults) ||
     (activeTab === "newtab" && !newtabDefaults) ||
     (activeTab === "gestures" && !gesturesDefaults) ||
-    (activeTab === "sync" && !syncDefaults);
+    (activeTab === "sync" && !syncDefaults) ||
+    (activeTab === "update" && !updateDefaults);
 }
 
 /** 处理按钮排序、外观选择和恢复默认。 */
@@ -1221,6 +1220,9 @@ function handleClick(event) {
       renderModules();
     } else if (activeTab === "sync") {
       sync = { ...syncDefaults };
+      renderModules();
+    } else if (activeTab === "update") {
+      update = { ...updateDefaults };
       renderModules();
     }
     markDirty();
@@ -1284,6 +1286,7 @@ function applySettings() {
       newtab,
       gestures,
       sync,
+      update,
       sidebarWidth: sidebarWidthDirty ? sidebarWidth : null,
       requestId: Date.now(),
     })
@@ -1327,6 +1330,9 @@ function applyPageData(pageData) {
   sync = state.sync ? { enabled: state.sync.enabled !== false } : null;
   syncDefaults = state.syncDefaults || null;
   syncStatus = state.sync?.status || null;
+  update = state.update ? { ...state.update } : null;
+  updateDefaults = state.updateDefaults || null;
+  updateStatus = state.updateStatus || null;
   tabs = state.tabs ? { ...state.tabs } : null;
   tabsDefaults = state.tabsDefaults || null;
   // 顶栏面板编辑器（settings-panels.mjs）与预览使用的可用面板列表
@@ -1338,6 +1344,7 @@ function applyPageData(pageData) {
   renderQuickActions();
   renderAppearance();
   renderModules();
+  window.flarefoxRenderUpdatePanel?.(updateStatus, result, { isZh: IS_ZH, onSelectUpdateTab: () => selectTab("update") });
 
   const status = document.querySelector("#save-status");
   status.classList.remove("error");
@@ -1427,6 +1434,7 @@ async function init() {
   document.querySelector('[data-settings-tab="newtab"]').textContent = TEXT.newtabTab;
   document.querySelector('[data-settings-tab="gestures"]').textContent = TEXT.gesturesTab;
   document.querySelector('[data-settings-tab="sync"]').textContent = TEXT.syncTab;
+  document.querySelector('[data-settings-tab="update"]').textContent = TEXT.updateTab;
   document.querySelector("#studio-title").textContent = TEXT.studioTitle;
   document.querySelector("#studio-hint").textContent = TEXT.studioHint;
   const resetDemo = document.querySelector("#studio-reset-demo");

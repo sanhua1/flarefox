@@ -466,7 +466,7 @@ do_uninstall() {
   # Profile chrome/: Flarefox files only; stylesheets only when they are Flarefox's.
   if [[ -d "$chrome" ]]; then
     rm -rf -- "${chrome:?}/utils" "${chrome:?}/settings"
-    rm -f -- "${chrome:?}/JS/LeftChrome.uc.js" "${chrome:?}/flarefox-install-token" \
+    rm -f -- "${chrome:?}/JS/LeftChrome.uc.js" "${chrome:?}/VERSION" "${chrome:?}/flarefox-install-token" \
              "${chrome:?}/zenfox-install-token" "${chrome:?}/sidebery-companion.css"
     for css in userChrome.css platform-windows-linux.css; do
       if [[ -f "${chrome:?}/$css" ]] && grep -Eq 'flarefox|Flarefox|uc-left-width' "${chrome:?}/$css"; then
@@ -546,6 +546,7 @@ rm -f "$CHROME/sidebery-companion.css" "$CHROME/zenfox-install-token" \
       "$CHROME/settings/modules/ZenfoxHistory.sys.mjs" \
       "$CHROME/settings/modules/ZenfoxTabs.sys.mjs"
 # Tells Flarefox on next start that a (re)install happened, so it re-syncs theme colors.
+printf '%s\n' "$VERSION" > "$CHROME/VERSION"
 printf '%s|%s|%s\n' "$VERSION" "$STAMP" "$$-$RANDOM" > "$CHROME/flarefox-install-token"
 
 update_user_js "$PROFILE" install

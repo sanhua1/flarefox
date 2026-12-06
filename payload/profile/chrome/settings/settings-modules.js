@@ -435,7 +435,35 @@ function buildModuleForms(isZh) {
     },
   ];
 
-  return { discard, history, newtab, gestures, tabs, layout, look, sync };
+  const update = [
+    { section: t("自动检测更新", "Automatic update checks") },
+    {
+      key: "enabled",
+      type: "toggle",
+      label: t("定期从 GitHub 检查新版本", "Check GitHub for new versions automatically"),
+      help: t(
+        "开启后按下方间隔在后台静默检查开源仓库版本；发现新版本时在顶部提醒，并可在侧栏设置按钮上看到圆点提示。",
+        "Silently checks the public GitHub repo on the interval below and shows a top banner and sidebar badge when a newer version is available."
+      ),
+    },
+    {
+      key: "interval",
+      type: "number",
+      min: 1,
+      unitKey: "intervalUnit",
+      units: [
+        ["hr", t("小时", "hours")],
+        ["day", t("天", "days")],
+      ],
+      label: t("自动检测间隔", "Check interval"),
+      help: t(
+        "默认每 1 天检查一次（最小 1 小时）。关闭自动检测后仍可随时点击上方“立即检查更新”。",
+        "Checks once per day by default (minimum 1 hour). You can always click “Check for updates” manually even when disabled."
+      ),
+    },
+  ];
+
+  return { discard, history, newtab, gestures, tabs, layout, look, sync, update };
 }
 
 /** Render a form into `container`. `draft` is mutated through onChange(key, value). */
@@ -508,10 +536,11 @@ function renderModuleForm(container, schema, draft, onChange, onAction) {
     } else if (f.type === "number") {
       const input = document.createElement("input");
       input.type = "number";
-      input.min = "0";
+      const minVal = typeof f.min === "number" ? f.min : 0;
+      input.min = String(minVal);
       input.value = String(draft[f.key]);
       input.disabled = disabled;
-      input.addEventListener("input", () => onChange(f.key, Math.max(0, Number(input.value) || 0)));
+      input.addEventListener("input", () => onChange(f.key, Math.max(minVal, Number(input.value) || minVal)));
       controls.append(input);
       if (f.unitKey) {
         controls.append(makeSelect(f.units, draft[f.unitKey], (v) => onChange(f.unitKey, v, true), disabled));

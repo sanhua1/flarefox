@@ -406,7 +406,7 @@ function Uninstall-Flarefox([string]$ProfilePath, $Firefox) {
             $target = Join-Path $chrome $dir
             if (Test-Path $target) { Remove-Item -LiteralPath $target -Recurse -Force }
         }
-        foreach ($name in @('JS\LeftChrome.uc.js', 'flarefox-install-token', 'zenfox-install-token', 'sidebery-companion.css')) {
+        foreach ($name in @('JS\LeftChrome.uc.js', 'VERSION', 'flarefox-install-token', 'zenfox-install-token', 'sidebery-companion.css')) {
             Remove-Item -LiteralPath (Join-Path $chrome $name) -Force -ErrorAction SilentlyContinue
         }
         foreach ($css in @('userChrome.css', 'platform-windows-linux.css')) {
@@ -490,6 +490,7 @@ try {
         }
         # Tells Flarefox on next start that a (re)install happened, so it re-syncs theme colors.
         $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
+        [IO.File]::WriteAllText((Join-Path $chrome 'VERSION'), "$version`n")
         [IO.File]::WriteAllText((Join-Path $chrome 'flarefox-install-token'), "$version|$stamp|$([guid]::NewGuid().ToString('N'))`n")
 
         Update-UserJs $profilePath 'Install'

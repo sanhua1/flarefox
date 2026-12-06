@@ -2707,11 +2707,22 @@
             return { enabled: st.enabled, status: st };
           })(),
           syncDefaults: { enabled: true },
+          update: (() => {
+            const Upd = loadFlarefoxModule(UPDATER_MODULE_URL);
+            return Upd ? Upd.readUpdateSettings() : null;
+          })(),
+          updateDefaults: loadFlarefoxModule(UPDATER_MODULE_URL)?.UPDATE_DEFAULTS || null,
+          updateStatus: await (async () => {
+            const Upd = loadFlarefoxModule(UPDATER_MODULE_URL);
+            if (!Upd) return null;
+            await Upd.readCurrentVersion();
+            return Upd.getStatus();
+          })(),
         });
       },
 
       async apply(payload) {
-        const { toolbarRows, row1Ids, row2Ids, appearance, discard, history, newtab, gestures, tabs, sync, sidebarWidth } =
+        const { toolbarRows, row1Ids, row2Ids, appearance, discard, history, newtab, gestures, tabs, sync, update, sidebarWidth } =
           JSON.parse(String(payload || "{}"));
         if (Array.isArray(toolbarRows)) saveToolbarRows(toolbarRows);
         else if (Array.isArray(row1Ids)) saveToolbarRows([row1Ids, row2Ids || []]);
@@ -2719,6 +2730,7 @@
         if (sync && typeof sync.enabled === "boolean") {
           loadFlarefoxModule(SYNC_MODULE_URL)?.setSyncEnabled(sync.enabled);
         }
+        if (update) loadFlarefoxModule(UPDATER_MODULE_URL)?.saveUpdateSettings(update);
         if (tabs) loadFlarefoxModule(TABS_MODULE_URL)?.saveTabsSettings(tabs);
         if (appearance) await saveFlarefoxAppearance(appearance);
         if (discard) loadFlarefoxModule(DISCARD_MODULE_URL)?.saveDiscardSettings(discard);
@@ -2846,6 +2858,41 @@
           } catch (e) {
             log("open history page", e);
           }
+          return;
+        }
+
+        const updateAction = /#(update-check|update-run|update-dismiss|update-undismiss|update-copy|update-open-url)-\d+$/.exec(spec)?.[1];
+        if (updateAction) {
+          Promise.resolve()
+            .then(async () => {
+              const Upd = loadFlarefoxModule(UPDATER_MODULE_URL);
+              if (!Upd) return;
+              if (updateAction === "update-open-url") {
+                const st = Upd.getStatus();
+                win.openTrustedLinkIn?.(st.releaseUrl || st.repoUrl, "tab");
+                return;
+              }
+              if (updateAction === "update-check") {
+                await Upd.checkNow({ manual: true });
+                await loadSettingsPageState(linkedBrowser, { updateAction: "checked" });
+              } else if (updateAction === "update-run") {
+                const r = await Upd.runUpdate();
+                await loadSettingsPageState(linkedBrowser, {
+                  updateAction: r.ok ? "launched" : "launch-failed",
+                  updateError: r.error || "",
+                });
+              } else if (updateAction === "update-dismiss") {
+                Upd.dismissVersion();
+                await loadSettingsPageState(linkedBrowser);
+              } else if (updateAction === "update-undismiss") {
+                Upd.clearDismissed();
+                await loadSettingsPageState(linkedBrowser);
+              } else if (updateAction === "update-copy") {
+                Upd.copyManualCommand();
+                await loadSettingsPageState(linkedBrowser, { updateAction: "copied" });
+              }
+            })
+            .catch((e) => log("update action", e));
           return;
         }
 
@@ -3842,6 +3889,7 @@
   const URLBAR_FULL_MODULE_URL = "chrome://flarefox/content/modules/FlarefoxUrlbarFull.sys.mjs";
   const GESTURES_MODULE_URL = "chrome://flarefox/content/modules/FlarefoxGestures.sys.mjs";
   const PIN_SYNC_MODULE_URL = "chrome://flarefox/content/modules/FlarefoxPinSync.sys.mjs";
+  const UPDATER_MODULE_URL = "chrome://flarefox/content/modules/FlarefoxUpdater.sys.mjs";
   const SIDEBERY_MARK_RULE = {
     selector: '.Tab[data-discarded="true"] .title::before',
     cssVar: "content",
@@ -4055,6 +4103,15 @@
       loadFlarefoxModule(SYNC_MODULE_URL)?.init();
     } catch (e) {
       logAlways("sync init failed", e);
+    }
+
+    // 自动检测更新与顶部横幅提醒
+    try {
+      const Upd = loadFlarefoxModule(UPDATER_MODULE_URL);
+      Upd?.init();
+      Upd?.attachWindow(win);
+    } catch (e) {
+      logAlways("updater init failed", e);
     }
 
     if (Tabs) {

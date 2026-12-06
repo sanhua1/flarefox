@@ -6,8 +6,10 @@
     <title>Flarefox Settings</title>
     <link rel="icon" type="image/svg+xml" href="icons/flarefox.svg" />
     <link rel="stylesheet" href="settings.css" />
+    <link rel="stylesheet" href="update.css" />
     <script type="module" src="settings-panels.mjs"></script>
     <script type="module" src="gestures-editor.mjs"></script>
+    <script type="module" src="settings-update.mjs"></script>
     <script src="settings-modules.js" defer></script>
     <script src="settings.js" defer></script>
   </head>
@@ -16,7 +18,11 @@
       <header class="page-header">
         <img class="page-logo" src="icons/flarefox.svg" width="56" height="56" alt="" />
         <div>
-          <h1 id="page-title">Flarefox Settings</h1>
+          <div class="page-title-row">
+            <h1 id="page-title">Flarefox Settings</h1>
+            <span id="page-version" class="page-version"></span>
+            <button type="button" id="header-update-pill" class="update-pill" hidden></button>
+          </div>
           <p id="page-subtitle"></p>
         </div>
         <div class="power-box">
@@ -38,6 +44,7 @@
         <button type="button" data-settings-tab="newtab" role="tab"></button>
         <button type="button" data-settings-tab="gestures" role="tab"></button>
         <button type="button" data-settings-tab="sync" role="tab"></button>
+        <button type="button" data-settings-tab="update" role="tab"></button>
       </nav>
 
       <!-- 外观：左侧是与真实左上角 + 侧栏一模一样的模拟窗口（可拖分隔条改宽度、可交互），右侧是全部外观控件 -->
@@ -172,6 +179,11 @@
       <section class="settings-card module-view" data-settings-view="sync" hidden>
         <div id="sync-status" class="sync-status" role="status"></div>
         <div id="sync-form" class="module-form"></div>
+      </section>
+
+      <section class="settings-card module-view" data-settings-view="update" hidden>
+        <div id="update-status-card" class="update-card" role="status"></div>
+        <div id="update-form" class="module-form"></div>
       </section>
 
       <footer class="page-footer">

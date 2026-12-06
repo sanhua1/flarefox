@@ -34,6 +34,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
   HISTORY_DEFAULTS: "chrome://flarefox/content/modules/FlarefoxHistory.sys.mjs",
   NEWTAB_DEFAULTS: "chrome://flarefox/content/newtab/newtab-config.mjs",
   GESTURES_DEFAULTS: "chrome://flarefox/content/modules/gesture-logic.mjs",
+  UPDATE_DEFAULTS: "chrome://flarefox/content/modules/FlarefoxUpdater.sys.mjs",
 });
 
 export const SYNC_ENABLED_PREF = "flarefox.sync.enabled"; // 本机开关，默认 true，不同步
@@ -94,6 +95,8 @@ const SPECS = [
   { pref: "flarefox.gestures.v1", group: "gestures", mode: "object", defaults: () => lazy.GESTURES_DEFAULTS },
   // 固定标签页（FlarefoxPinSync，v0.7.34）：以网址为字段逐个合并，取消固定写 { pinned: false } 墓碑
   { pref: "flarefox.pinned.v1", group: "pinned", mode: "object" },
+  // 自动更新检测偏好（开关与检测间隔；检查结果与跳过版本在 update.state.v1 保留本机独立）
+  { pref: "flarefox.update.v1", group: "update", mode: "object", defaults: () => lazy.UPDATE_DEFAULTS },
 ];
 const SPEC_BY_GROUP = new Map(SPECS.map((s) => [s.group, s]));
 /** 旧版（v0.7.0）直接同步的 pref：需要撤销其控制 pref。 */

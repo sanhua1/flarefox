@@ -57,12 +57,15 @@ Flarefox is neither a new browser nor an extension. It runs in Firefox's privile
   run). Gestures are edited in settings by drawing them; 22 commands. Behaviour inspired by Gesturefy (no code shared).
 - **Settings page** — one Appearance page for the button layout, colors (follow your Firefox theme by default)
   and pixel-level sidebar layout, next to a live, resizable replica of the real upper-left chrome and sidebar;
-  plus discarding, history, new tab, gestures and sync options.
+  plus discarding, history, new tab, gestures, sync and update options.
 - **Settings sync** — when signed in to a Firefox Account, Flarefox settings travel with Firefox Sync and are
   merged per setting by modification time across your computers.
 - **Pinned tabs sync** — pin a site on one computer and it shows up pinned on the others (unloaded until you click it),
   in the same order; unpin it and it is unpinned everywhere (the tab stays open). Through the same Firefox Sync, roughly
   every 10 minutes or when you choose "Sync Now".
+- **Automatic update checks & one-click updater** — checks the GitHub `VERSION` file on a configurable schedule
+  (once a day by default; adjustable or disabled under Settings → Updates). When a new version is out, a top banner
+  and sidebar badge alert you; confirming "Update now" opens your system terminal to run the official installer.
 
 The UI follows Firefox's language: Chinese in a Chinese Firefox, English otherwise.
 
@@ -152,7 +155,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File $env:TEMP\flarefox-install.p
 
 ## Updating and repair
 
-Run the same install command again. Every run re-detects, makes a fresh backup and installs the latest version.
+Flarefox checks for new versions on a schedule (daily by default). When an update is available, click **Update now**
+in the top banner or under Flarefox Settings → Updates to open your terminal and run the official installer, or simply
+run the same install command manually — every run re-detects, makes a fresh backup and installs the latest version.
 
 Major Firefox updates occasionally overwrite the two bootstrap files in the program directory, which makes
 Flarefox disappear — running the install command again repairs it.
@@ -239,8 +244,9 @@ Flarefox uses Firefox internals; a major Firefox update may need a follow-up fix
 fx-autoconfig runs scripts with the browser's own privileges, so install only from a source you trust. You can
 read [`install.sh`](install.sh) / [`install.ps1`](install.ps1) and the code in `payload/` first. The Windows
 `-ExecutionPolicy Bypass` flag applies to that single PowerShell process only and does not change your system
-policy. Flarefox makes no network requests of its own (settings sync uses Firefox's own Sync service) and
-collects no data.
+policy. When automatic update checks are enabled, Flarefox only fetches the `VERSION` file from this GitHub repository on
+your chosen interval (can be turned off under Settings → Updates; settings sync uses Firefox's own Sync service).
+It collects and uploads no personal data.
 
 ## License
 

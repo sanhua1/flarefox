@@ -32,6 +32,7 @@ const FlarefoxSync = ChromeUtils.importESModule("chrome://flarefox/content/modul
 const FlarefoxBookmarks = ChromeUtils.importESModule("chrome://flarefox/content/modules/FlarefoxBookmarks.sys.mjs");
 const FlarefoxTabPreview = ChromeUtils.importESModule("chrome://flarefox/content/modules/FlarefoxTabPreview.sys.mjs");
 const FlarefoxPanels = ChromeUtils.importESModule("chrome://flarefox/content/modules/FlarefoxPanels.sys.mjs");
+const FlarefoxUpdater = ChromeUtils.importESModule("chrome://flarefox/content/modules/FlarefoxUpdater.sys.mjs");
 
 const topWin = window.browsingContext?.topChromeWindow || window.top;
 const ctrl = FlarefoxTabs.getController(topWin);
@@ -1409,6 +1410,18 @@ elBtnRecent.addEventListener("click", () => {
   ctrl?.openRecentlyClosedMenu(window.mozInnerScreenX + r.left, window.mozInnerScreenY + r.top);
 });
 elBtnSettings.addEventListener("click", openSettings);
+function renderUpdateButton(st) {
+  if (!st || !elBtnSettings) return;
+  if (st.updateAvailable && st.latestVersion) {
+    elBtnSettings.dataset.update = "available";
+    elBtnSettings.title = `${STR.settings} (${IS_ZH ? "有新版本" : "Update available"} v${st.latestVersion})`;
+  } else {
+    delete elBtnSettings.dataset.update;
+    elBtnSettings.title = STR.settings;
+  }
+}
+renderUpdateButton(FlarefoxUpdater.getStatus());
+const unsubscribeUpdater = FlarefoxUpdater.subscribe(renderUpdateButton);
 elBtnHistory.addEventListener("click", () => {
   try {
     FlarefoxHistory.openHistoryPage(topWin);
@@ -1647,6 +1660,7 @@ window.addEventListener(
   () => {
     unsubscribe();
     unsubscribeSync();
+    unsubscribeUpdater();
     unsubscribePanel();
     clearTimeout(panelRetryTimer);
     bmPanel.destroy();
