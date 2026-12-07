@@ -233,6 +233,19 @@ function Test-Extensions([string]$ProfilePath, $Firefox) {
 }
 
 # ---------------------------------------------------------------- install helpers
+# Do not use Expand-Archive: when PowerShell 7's module directory is first on
+# PSModulePath (e.g. Firefox was started from a pwsh session and the updater
+# inherits that environment), Windows PowerShell 5.1 loads Microsoft.PowerShell.Archive
+# 1.2.7 from inside the .NET Framework runtime. Its -Force path calls the 3-argument
+# ZipFile.ExtractToDirectory(source, dest, overwrite), an overload that .NET Framework
+# does not have, so the install dies with:
+#   Cannot find an overload for "ExtractToDirectory" and the argument count: "3".
+# Call the 2-argument API directly instead; it exists in both .NET Framework and .NET.
+function Expand-ArCompat([string]$ZipPath, [string]$Destination) {
+    try { Add-Type -AssemblyName System.IO.Compression.FileSystem -ErrorAction Stop } catch {}
+    [System.IO.Compression.ZipFile]::ExtractToDirectory($ZipPath, $Destination)
+}
+
 function Get-SourceRoot {
     if ($PSScriptRoot -and (Test-Path (Join-Path $PSScriptRoot 'payload\profile\chrome\userChrome.css'))) { return $PSScriptRoot }
     $script:TempRoot = Join-Path $env:TEMP ('flarefox-' + [guid]::NewGuid().ToString('N'))
@@ -240,7 +253,7 @@ function Get-SourceRoot {
     $archive = Join-Path $script:TempRoot 'flarefox.zip'
     Write-Log (M "Downloading Flarefox ($FlarefoxRepo@$FlarefoxRef)..." "正在下载 Flarefox（$FlarefoxRepo@$FlarefoxRef）...")
     Invoke-WebRequest -UseBasicParsing -Headers @{ 'Cache-Control' = 'no-cache' } -Uri "https://github.com/$FlarefoxRepo/archive/$FlarefoxRef.zip" -OutFile $archive
-    Expand-Archive -LiteralPath $archive -DestinationPath $script:TempRoot -Force
+    Expand-ArCompat $archive $script:TempRoot
     $payload = Get-ChildItem $script:TempRoot -Directory -Recurse -Filter payload | Select-Object -First 1
     if (-not $payload) { Stop-Install 'Downloaded archive does not contain payload/.' }
     return $payload.Parent.FullName
