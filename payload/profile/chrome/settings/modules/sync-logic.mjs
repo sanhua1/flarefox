@@ -90,6 +90,58 @@ export function buildEnvelope(entries) {
   return JSON.stringify({ v: ENVELOPE_VERSION, e });
 }
 
+/** 信封（文本或解析后的 entries）里是否至少包含一条有效非默认条目。 */
+export function envelopeHasEntries(envelopeOrEntries) {
+  if (!envelopeOrEntries) return false;
+  if (typeof envelopeOrEntries === "string") {
+    return Object.keys(parseEnvelope(envelopeOrEntries)).length > 0;
+  }
+  if (typeof envelopeOrEntries === "object") {
+    return Object.values(envelopeOrEntries).some((en) => en && en.t > 0);
+  }
+  return false;
+}
+
+/**
+ * 判断本机同步启动时的初始状态（纯函数，用于防止新装 / 卸载重装用空壳信封覆盖云端）。
+ *
+ * - 已有同步记录的老设备（已标记 hydrated、有 pushed 摘要、已有非空信封或 state 里有 t>0 条目）：
+ *   直接视为 hydrated = true，不重置 Firefox 的 prefs.lastSync。
+ * - 全新安装或卸载重装的设备：
+ *   hydrated = false（进入“等待首次云端拉取”状态）；若 Firefox 之前已经同步过 prefs（lastSync != 0），
+ *   说明服务器上的旧信封之前被忽略或已被本机游标跳过，需要重置 prefs.lastSync = "0" 强制重新拉取。
+ */
+export function planBootstrap({ hydrated, hasPushed, envelopeText, stateEntries, prefsLastSync }) {
+  const alreadySynced =
+    Boolean(hydrated) ||
+    Boolean(hasPushed) ||
+    envelopeHasEntries(envelopeText) ||
+    envelopeHasEntries(stateEntries);
+  if (alreadySynced) return { hydrated: true, resetPrefsLastSync: false };
+  const last = String(prefsLastSync ?? "").trim();
+  const hasPriorPrefsSync = Boolean(last) && last !== "0" && last !== "0.0";
+  return { hydrated: false, resetPrefsLastSync: hasPriorPrefsSync };
+}
+
+/**
+ * 决定一次协调后是否应写入同步信封 pref，以及是否应标记 Firefox prefs 引擎为“需要上传”。
+ *
+ * 铁律：
+ * 1. 未完成首次云端拉取（!hydrated）前，绝不写入信封、绝不标记上传；
+ * 2. 即便已拉取完成，若信封里没有任何非默认修改（空信封）且当前也没有现存信封，绝不推送空壳；
+ * 3. 只有存在有效条目（或更新既有信封）且与已确认的远端信封不同时，才标脏上传。
+ */
+export function planSyncWrite({ hydrated, envelope, currentEnvelopeText, isPushed }) {
+  if (!hydrated) return { writeEnvelope: false, markNeedsUpload: false };
+  const hasEntries = envelopeHasEntries(envelope);
+  const current = String(currentEnvelopeText || "");
+  if (!hasEntries && !current) return { writeEnvelope: false, markNeedsUpload: false };
+  return {
+    writeEnvelope: current !== envelope,
+    markNeedsUpload: hasEntries && !isPushed,
+  };
+}
+
 /**
  * 一次完整的协调。会修改并返回 state。
  *

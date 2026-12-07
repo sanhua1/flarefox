@@ -372,7 +372,7 @@ function Update-PrefsJs([string]$ProfilePath, [string]$Mode) {
             if ($name -eq 'browser.startup.homepage' -and $line.Contains('"about:flarefox-newtab"')) { $ownHome = $true; continue }
             if ($name -eq 'services.sync.prefs.sync.browser.startup.homepage' -and $ownHome -and $line.Contains('false')) { continue }
             if ($onUninstall -contains $name) { continue }
-            if ($name.StartsWith('services.sync.prefs.sync.flarefox.') -or $name.StartsWith('zenfox.')) { continue }
+            if ($name.StartsWith('services.sync.prefs.sync.flarefox.') -or $name.StartsWith('services.sync.prefs.sync-seen.flarefox.') -or $name.StartsWith('services.sync.prefs.sync-seen.services.sync.prefs.sync.flarefox.') -or $name.StartsWith('zenfox.')) { continue }
             if (-not $KeepSettings -and $name.StartsWith('flarefox.')) { continue }
         }
         $kept.Add($line)
@@ -441,6 +441,7 @@ function Uninstall-Flarefox([string]$ProfilePath, $Firefox) {
     $backups = Join-Path $ProfilePath 'flarefox-backups'
     Write-Log (M "Flarefox removed; Firefox is back to stock. Backups (safe to delete): $backups" "Flarefox 已卸载，Firefox 已恢复原样。备份目录（可自行删除）：$backups")
     if ($KeepSettings) { Write-Log (M 'Flarefox settings (flarefox.* prefs) were kept for a later reinstall.' '已保留 Flarefox 设置（flarefox.* 偏好），重新安装后会继续使用。') }
+    else { Write-Log (M 'Cloud-synced Flarefox settings in your Firefox Account are untouched and will be pulled back on reinstall.' 'Firefox 账号云端已同步的 Flarefox 设置不会被删除，以后重装后会自动拉回。') }
     Start-Process $Firefox.Exe
 }
 

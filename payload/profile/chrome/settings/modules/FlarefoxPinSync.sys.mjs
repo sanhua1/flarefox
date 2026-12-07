@@ -26,6 +26,7 @@ const lazy = {};
 ChromeUtils.defineESModuleGetters(lazy, {
   SessionStore: "moz-src:///browser/components/sessionstore/SessionStore.sys.mjs",
   PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
+  FlarefoxSync: "chrome://flarefox/content/modules/FlarefoxSync.sys.mjs",
   setTimeout: "resource://gre/modules/Timer.sys.mjs",
   clearTimeout: "resource://gre/modules/Timer.sys.mjs",
 });
@@ -226,10 +227,26 @@ function scheduleApply(delay = 300) {
 // ---------------------------------------------------------------------------
 
 let initialized = false;
+let waitingForPull = false;
 
 /** After the session is restored: record pinned tabs the map does not know yet, then apply the map. */
 function start() {
   if (!enabled()) return;
+  // 新装 / 重装且已登录同步但尚未完成首次云端拉取时：先等云端固定标签页和墓碑落地，再合并本机固定标签页
+  try {
+    const sync = lazy.FlarefoxSync;
+    if (sync.isAwaitingInitialPull() && sync.getStatus().state === "ok") {
+      if (!waitingForPull) {
+        waitingForPull = true;
+        const off = sync.onHydrated(() => {
+          waitingForPull = false;
+          off();
+          if (ready && enabled()) start();
+        });
+      }
+      return;
+    }
+  } catch (_) {}
   const entries = readEntries();
   const tabs = browserWindows().flatMap((w) => pinnedTabs(w).map((tab, i) => ({ url: pinUrlOf(tab), title: tab.label, order: i })));
   if (seedEntries(entries, tabs) || !Services.prefs.prefHasUserValue(PINNED_PREF)) writeEntries(entries);

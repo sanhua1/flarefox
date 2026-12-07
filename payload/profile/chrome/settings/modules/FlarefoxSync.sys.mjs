@@ -21,6 +21,9 @@ import {
   parseEnvelope,
   reconcile,
   applyToRaw,
+  envelopeHasEntries,
+  planBootstrap,
+  planSyncWrite,
 } from "chrome://flarefox/content/modules/sync-logic.mjs";
 
 const lazy = {};
@@ -42,8 +45,10 @@ export const SYNC_DATA_PREF = "flarefox.sync.data.v1"; // 同步信封（唯一�
 const SYNC_STATE_PREF = "flarefox.sync.state.v1"; // 本机合并状态，不同步
 const DEVICE_ID_PREF = "flarefox.sync.deviceId"; // 本机设备 ID，不同步
 const PUSHED_PREF = "flarefox.sync.pushed"; // 已确认服务器上存在的信封摘要，不同步
+const HYDRATED_PREF = "flarefox.sync.hydrated"; // 本机是否已完成首次云端拉取对齐（不同步；防止新装/重装空壳覆盖云端）
 // Firefox 设置引擎“本地已修改”标记：只有为 true 时才会上传（启动阶段的写入不会被它的追踪器捕获）
 const PREFS_ENGINE_MODIFIED_PREF = "services.sync.engine.prefs.modified";
+const PREFS_LAST_SYNC_PREF = "services.sync.prefs.lastSync";
 const RETRY_MIN_INTERVAL_MS = 60 * 1000;
 const CONTROL_PREFIX = "services.sync.prefs.sync.";
 const SEEN_PREFIX = "services.sync.prefs.sync-seen.";
@@ -182,6 +187,84 @@ let busy = false;
 let again = false;
 let lastWritten = ""; // 本进程最近一次写入的信封（用来区分“我们写的”和“同步下载的”）
 let lastRetryAt = 0;
+const hydratedListeners = new Set();
+
+function isHydrated() {
+  try {
+    return Services.prefs.getBoolPref(HYDRATED_PREF, false);
+  } catch (_) {
+    return false;
+  }
+}
+
+function setHydrated(val) {
+  const next = Boolean(val);
+  try {
+    if (Services.prefs.getBoolPref(HYDRATED_PREF, false) !== next) {
+      Services.prefs.setBoolPref(HYDRATED_PREF, next);
+    }
+  } catch (_) {}
+  if (next && hydratedListeners.size) {
+    for (const fn of [...hydratedListeners]) {
+      try {
+        fn();
+      } catch (e) {
+        console.error("[FlarefoxSync] hydrated listener failed", e);
+      }
+    }
+  }
+}
+
+/**
+ * 本机是否正在等待首次云端拉取（新装或卸载重装后、尚未完成首次同步前为 true）。
+ * 同步被禁用时返回 false（不阻塞纯本地功能或测试）。
+ */
+export function isAwaitingInitialPull() {
+  return isSyncEnabled() && !isHydrated();
+}
+
+/** 订阅“首次云端拉取完成（或同步关闭）”通知；若已就绪立即异步回调。返回取消函数。 */
+export function onHydrated(fn) {
+  if (!isAwaitingInitialPull()) {
+    lazy.setTimeout(() => {
+      try {
+        fn();
+      } catch (e) {
+        console.error("[FlarefoxSync] hydrated listener failed", e);
+      }
+    }, 0);
+    return () => {};
+  }
+  hydratedListeners.add(fn);
+  return () => hydratedListeners.delete(fn);
+}
+
+/** 若本机从未拉取过云端数据且 Firefox 已有旧的 prefs.lastSync 游标，将其归零以强制重新拉取云端记录。 */
+function ensureInitialPullCursor() {
+  const state = loadState();
+  const plan = planBootstrap({
+    hydrated: isHydrated(),
+    hasPushed: Services.prefs.prefHasUserValue(PUSHED_PREF) && Boolean(Services.prefs.getStringPref(PUSHED_PREF, "")),
+    envelopeText: readEnvelopeText(),
+    stateEntries: state.entries,
+    prefsLastSync: Services.prefs.getStringPref(PREFS_LAST_SYNC_PREF, "0"),
+  });
+  if (plan.hydrated) {
+    setHydrated(true);
+    return;
+  }
+  if (plan.resetPrefsLastSync) {
+    try {
+      Services.prefs.setStringPref(PREFS_LAST_SYNC_PREF, "0");
+    } catch (_) {}
+  }
+  // 清理可能残留的 sync-seen，避免未设置信封时 prefs 引擎按旧 seen 状态上传 null
+  for (const name of [SYNC_DATA_PREF, CONTROL_PREFIX + SYNC_DATA_PREF]) {
+    try {
+      if (Services.prefs.prefHasUserValue(SEEN_PREFIX + name)) Services.prefs.clearUserPref(SEEN_PREFIX + name);
+    } catch (_) {}
+  }
+}
 
 /** 短摘要（djb2），只用于判断两个信封是否相同。 */
 function digest(text) {
@@ -294,12 +377,19 @@ function runOnce() {
     }
   }
 
-  if (readEnvelopeText() !== envelope) {
+  const currentText = readEnvelopeText();
+  const action = planSyncWrite({
+    hydrated: isHydrated(),
+    envelope,
+    currentEnvelopeText: currentText,
+    isPushed: isPushed(envelope),
+  });
+  if (action.writeEnvelope) {
     lastWritten = envelope;
     Services.prefs.setStringPref(SYNC_DATA_PREF, envelope);
   }
-  // 本机信封与服务器上已确认的不同 → 需要上传
-  if (!isPushed(envelope)) markNeedsUpload();
+  // 只有已完成首次拉取且有真实非默认改动时才标脏上传；绝不用空壳信封覆盖云端
+  if (action.markNeedsUpload) markNeedsUpload();
 
   if (needRefresh) refreshAllWindows();
   return appliedAny;
@@ -330,6 +420,8 @@ function schedule(delay) {
 let initialized = false;
 /** 每个进程只需一次（多窗口重复调用无副作用）。 */
 export function init() {
+  // 先判断启动水合状态并在需要时归零 prefs.lastSync，再写控制 pref，确保下次同步必先下载云端信封
+  if (isSyncEnabled()) ensureInitialPullCursor();
   applySyncControlPrefs();
   if (initialized) return;
   initialized = true;
@@ -337,14 +429,31 @@ export function init() {
   // 本机设置变化：稍等合并连续修改再记录
   const localObserver = { observe: () => schedule(400) };
   for (const spec of SPECS) Services.prefs.addObserver(spec.pref, localObserver);
-  // 信封变化：不是我们写的 → 来自 Firefox 同步下载，说明服务器上就是这一份；尽快合并应用
+  // 信封变化：不是我们写的 → 来自 Firefox 同步下载，说明服务器上就是这一份；立刻解除首次拉取锁并合并应用
   Services.prefs.addObserver(SYNC_DATA_PREF, {
     observe: () => {
       const text = readEnvelopeText();
-      if (text && text !== lastWritten) markPushed(text);
+      if (text && text !== lastWritten) {
+        markPushed(text);
+        if (!isHydrated()) setHydrated(true);
+      }
       schedule(0);
     },
   });
+
+  // 远端 prefs 引擎成功下载并应用过一次 → 即使云端当时还没有 Flarefox 信封，也确认完成了首次拉取
+  Services.obs.addObserver(
+    {
+      observe(_subject, _topic, data) {
+        if (data !== "prefs" || !isSyncEnabled()) return;
+        if (!isHydrated()) {
+          setHydrated(true);
+          schedule(0);
+        }
+      },
+    },
+    "weave:engine:sync:applied"
+  );
 
   // 上传确认：设置引擎上传成功 → 当前信封已在服务器上
   Services.obs.addObserver(
@@ -352,19 +461,33 @@ export function init() {
       observe(subject, _topic, data) {
         if (data !== "prefs") return;
         const counts = subject?.wrappedJSObject?.object;
-        if (counts && counts.sent > 0 && !counts.failed) markPushed(readEnvelopeText());
+        if (counts && counts.sent > 0 && !counts.failed) {
+          const text = readEnvelopeText();
+          if (text) markPushed(text);
+        }
       },
     },
     "weave:engine:sync:uploaded"
   );
 
-  // 每轮同步结束：若本机信封仍未上传（例如被 Firefox“服务器优先”的冲突规则丢弃），重新标记并补一次同步
+  // 每轮同步成功结束：
+  // 1) 若仍在等待首次拉取且 prefs 引擎已经拿到过非零游标（说明服务器连上了但云端为空），完成水合并检查本地改动；
+  // 2) 若已完成首次拉取且本机有效信封仍未上传（例如被 Firefox“服务器优先”冲突规则丢弃），重新标记并补一次同步。
   Services.obs.addObserver(
     {
       observe() {
         if (!isSyncEnabled()) return;
+        if (!isHydrated()) {
+          const last = Services.prefs.getStringPref(PREFS_LAST_SYNC_PREF, "0");
+          if (last && last !== "0" && last !== "0.0") {
+            setHydrated(true);
+            reconcileNow();
+          } else {
+            return;
+          }
+        }
         const text = readEnvelopeText();
-        if (!text || isPushed(text)) return;
+        if (!text || !envelopeHasEntries(text) || isPushed(text)) return;
         markNeedsUpload();
         const now = Date.now();
         if (now - lastRetryAt < RETRY_MIN_INTERVAL_MS) return;
@@ -380,13 +503,35 @@ export function init() {
   );
   Services.prefs.addObserver(SYNC_ENABLED_PREF, {
     observe: () => {
+      if (isSyncEnabled()) ensureInitialPullCursor();
+      else if (hydratedListeners.size) {
+        // 同步关闭时唤醒等待中的模块（如 FlarefoxPinSync）
+        for (const fn of [...hydratedListeners]) {
+          try {
+            fn();
+          } catch (_) {}
+        }
+      }
       applySyncControlPrefs();
       schedule(0);
     },
   });
 
-  // 启动时先做一次协调，并确保信封 pref 一定存在（避免 prefs 引擎上传 null 清空其他设备）
+  // 启动时做一次本地状态登记；若处于首次拉取阶段（!hydrated），绝不写空壳信封也不标脏上传
   reconcileNow();
+
+  // 新装 / 重装且已登录 Firefox 同步时：几秒后主动拉取一次，尽快把云端设置同步到位
+  if (isAwaitingInitialPull()) {
+    lazy.setTimeout(() => {
+      try {
+        if (!isAwaitingInitialPull()) return;
+        const st = getStatus();
+        if (st.state === "ok" && !st.syncing) {
+          Services.wm.getMostRecentWindow("navigator:browser")?.gSync?.doSync?.();
+        }
+      } catch (_) {}
+    }, 4500);
+  }
 }
 
 export function setSyncEnabled(on) {
@@ -431,6 +576,7 @@ export function syncNow(win) {
   const st = getStatus();
   try {
     if (st.state === "ok") {
+      ensureInitialPullCursor();
       applySyncControlPrefs();
       if (timer) {
         lazy.clearTimeout(timer);

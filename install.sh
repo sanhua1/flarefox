@@ -415,7 +415,7 @@ update_prefs_js() { # profile install|uninstall
         if (name == "browser.startup.homepage" && index(line, "\"about:flarefox-newtab\"") > 0) { ownHome = 1; next }
         if (name == "services.sync.prefs.sync.browser.startup.homepage" && ownHome && index(line, "false") > 0) next
         if (name == "toolkit.legacyUserProfileCustomizations.stylesheets" || name == "userChromeJS.enabled" || name == "svg.context-properties.content.enabled") next
-        if (index(name, "services.sync.prefs.sync.flarefox.") == 1 || index(name, "zenfox.") == 1) next
+        if (index(name, "services.sync.prefs.sync.flarefox.") == 1 || index(name, "services.sync.prefs.sync-seen.flarefox.") == 1 || index(name, "services.sync.prefs.sync-seen.services.sync.prefs.sync.flarefox.") == 1 || index(name, "zenfox.") == 1) next
         if (ENVIRON["FLAREFOX_KEEP"] != "1" && index(name, "flarefox.") == 1) next
       }
       print line
@@ -486,6 +486,8 @@ do_uninstall() {
            "Flarefox 已卸载，Firefox 已恢复原样。备份目录（可自行删除）：${PROFILE}/flarefox-backups")"
   if [[ "$KEEP_SETTINGS" -eq 1 ]]; then
     log "$(m 'Flarefox settings (flarefox.* prefs) were kept for a later reinstall.' '已保留 Flarefox 设置（flarefox.* 偏好），重新安装后会继续使用。')"
+  else
+    log "$(m 'Cloud-synced Flarefox settings in your Firefox Account are untouched and will be pulled back on reinstall.' 'Firefox 账号云端已同步的 Flarefox 设置不会被删除，以后重装后会自动拉回。')"
   fi
   start_firefox
 }

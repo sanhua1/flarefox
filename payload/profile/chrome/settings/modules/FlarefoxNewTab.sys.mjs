@@ -30,6 +30,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
   AboutNewTab: "resource:///modules/AboutNewTab.sys.mjs",
   ExtensionSettingsStore: "resource://gre/modules/ExtensionSettingsStore.sys.mjs",
   PlacesUtils: "resource://gre/modules/PlacesUtils.sys.mjs",
+  FlarefoxSync: "chrome://flarefox/content/modules/FlarefoxSync.sys.mjs",
 });
 
 export { NEWTAB_PREF, NEWTAB_STYLES_PREF, NEWTAB_DEFAULTS };
@@ -156,6 +157,7 @@ export function getChoice() {
 }
 
 let applying = false;
+let syncingChoice = 0; // > 0 while mirroring local ↔ synced choice flags (prevents observer loops)
 
 /** Point AboutNewTab at our page when chosen, give it back otherwise (only touches it when we own the override). */
 function applyNewTab() {
@@ -183,25 +185,59 @@ async function deselectExtension(type, key) {
   }
 }
 
-/** Use (or stop using) the Flarefox page for new tabs on this device. */
-export async function setNewTabChoice(on) {
-  if (on) {
-    if (!readConfig().enabled) saveConfig({ enabled: true });
-    await deselectExtension(URL_OVERRIDES, NEW_TAB_KEY);
-    Services.prefs.setBoolPref(NEWTAB_ENABLED_PREF, true);
+/** Use (or stop using) the Flarefox page for new tabs on this device (and sync the choice to other Flarefox devices). */
+export function setNewTabChoice(on, { sync = true } = {}) {
+  const want = !!on;
+  if (!want) {
+    // Synchronous for "off": callers (e.g. Firefox Settings drop-down) release before applying another choice.
+    saveLocal({ newTab: false });
+    applyNewTab();
+    if (sync && readConfig().useAsNewTab) {
+      syncingChoice++;
+      try {
+        saveConfig({ useAsNewTab: false });
+      } finally {
+        syncingChoice--;
+      }
+    }
+    return Promise.resolve();
   }
-  saveLocal({ newTab: !!on });
-  applyNewTab();
+  return (async () => {
+    syncingChoice++;
+    try {
+      if (sync) {
+        const cfg = readConfig();
+        if (!cfg.enabled || !cfg.useAsNewTab) saveConfig({ enabled: true, useAsNewTab: true });
+      }
+      await deselectExtension(URL_OVERRIDES, NEW_TAB_KEY);
+      Services.prefs.setBoolPref(NEWTAB_ENABLED_PREF, true);
+      saveLocal({ newTab: true });
+      applyNewTab();
+    } finally {
+      syncingChoice--;
+    }
+  })();
 }
 
-/** Use (or stop using) the Flarefox page for new windows (Firefox's homepage pref). */
-export async function setNewWindowChoice(on) {
-  if (on) {
-    if (!readConfig().enabled) saveConfig({ enabled: true });
-    await deselectExtension(PREF_SETTING_TYPE, HOMEPAGE_OVERRIDE_KEY);
-    Services.prefs.setStringPref(HOMEPAGE_PREF, NEWTAB_URL);
-  } else if (Services.prefs.getStringPref(HOMEPAGE_PREF, "") === NEWTAB_URL) {
-    Services.prefs.clearUserPref(HOMEPAGE_PREF);
+/** Use (or stop using) the Flarefox page for new windows (Firefox's homepage pref, synced via FlarefoxSync only). */
+export async function setNewWindowChoice(on, { sync = true } = {}) {
+  const want = !!on;
+  syncingChoice++;
+  try {
+    if (want) {
+      if (sync) {
+        const cfg = readConfig();
+        if (!cfg.enabled || !cfg.useAsHomepage) saveConfig({ enabled: true, useAsHomepage: true });
+      }
+      await deselectExtension(PREF_SETTING_TYPE, HOMEPAGE_OVERRIDE_KEY);
+      Services.prefs.setStringPref(HOMEPAGE_PREF, NEWTAB_URL);
+    } else {
+      if (Services.prefs.getStringPref(HOMEPAGE_PREF, "") === NEWTAB_URL) Services.prefs.clearUserPref(HOMEPAGE_PREF);
+      if (sync && readConfig().useAsHomepage) saveConfig({ useAsHomepage: false });
+    }
+    updateHomepageSync();
+  } finally {
+    syncingChoice--;
   }
 }
 
@@ -222,11 +258,36 @@ function updateHomepageSync() {
 }
 
 /** Page no longer offered (Flarefox setting off / Flarefox turned off): give both choices back to Firefox. */
-function releaseChoices() {
-  if (readLocal().newTab) saveLocal({ newTab: false });
-  if (Services.prefs.getStringPref(HOMEPAGE_PREF, "") === NEWTAB_URL) Services.prefs.clearUserPref(HOMEPAGE_PREF);
-  applyNewTab();
-  updateHomepageSync();
+function releaseChoices({ clearSynced = false } = {}) {
+  syncingChoice++;
+  try {
+    if (readLocal().newTab) saveLocal({ newTab: false });
+    if (Services.prefs.getStringPref(HOMEPAGE_PREF, "") === NEWTAB_URL) Services.prefs.clearUserPref(HOMEPAGE_PREF);
+    applyNewTab();
+    updateHomepageSync();
+    if (clearSynced) {
+      const cfg = readConfig();
+      if (cfg.useAsNewTab || cfg.useAsHomepage) saveConfig({ useAsNewTab: false, useAsHomepage: false });
+    }
+  } finally {
+    syncingChoice--;
+  }
+}
+
+/** Apply synced useAsNewTab / useAsHomepage choices locally (only affects devices with Flarefox installed). */
+function applySyncedChoices() {
+  if (!isEnabled()) {
+    releaseChoices({ clearSynced: !flarefoxOff() });
+    return;
+  }
+  const cfg = readConfig();
+  if (cfg.useAsNewTab !== readLocal().newTab) {
+    setNewTabChoice(cfg.useAsNewTab, { sync: false }).catch((e) => console.error("[FlarefoxNewTab] sync newTab failed", e));
+  }
+  const oursHome = Services.prefs.getStringPref(HOMEPAGE_PREF, "") === NEWTAB_URL;
+  if (cfg.useAsHomepage !== oursHome) {
+    setNewWindowChoice(cfg.useAsHomepage, { sync: false }).catch((e) => console.error("[FlarefoxNewTab] sync homepage failed", e));
+  }
 }
 
 /** Called when Flarefox starts in the "off" state (flarefox.disabled): the page must not stay chosen. */
@@ -283,24 +344,57 @@ export function init() {
     }
   };
   guard(() => {
-    if (!readConfig().enabled) releaseChoices();
-    else {
+    if (!readConfig().enabled) {
+      releaseChoices({ clearSynced: !flarefoxOff() });
+    } else {
+      // 升级迁移：旧版本只在本地保存了选择，首次升级到支持同步的版本时补写入同步字段（等待首次云端拉取时不抢写）
+      let awaiting = false;
+      try {
+        awaiting = lazy.FlarefoxSync.isAwaitingInitialPull();
+      } catch (_) {}
+      const raw = readJsonPref(NEWTAB_PREF);
+      const patch = {};
+      if (!awaiting) {
+        if (!("useAsNewTab" in raw) && readLocal().newTab) patch.useAsNewTab = true;
+        if (!("useAsHomepage" in raw) && Services.prefs.getStringPref(HOMEPAGE_PREF, "") === NEWTAB_URL) patch.useAsHomepage = true;
+      }
+      if (Object.keys(patch).length) {
+        syncingChoice++;
+        try {
+          saveConfig(patch);
+        } finally {
+          syncingChoice--;
+        }
+      }
       applyNewTab();
       updateHomepageSync();
+      applySyncedChoices();
     }
   })();
-  // enabled switched (here or by sync from another device)
-  let wasEnabled = readConfig().enabled;
+  // enabled / useAsNewTab / useAsHomepage switched (here or by sync from another device)
   Services.prefs.addObserver(
     NEWTAB_PREF,
     guard(() => {
-      const enabled = readConfig().enabled;
-      if (enabled === wasEnabled) return;
-      wasEnabled = enabled;
-      if (!enabled) releaseChoices();
+      if (syncingChoice) return;
+      applySyncedChoices();
     })
   );
-  Services.prefs.addObserver(HOMEPAGE_PREF, guard(updateHomepageSync));
+  Services.prefs.addObserver(
+    HOMEPAGE_PREF,
+    guard(() => {
+      updateHomepageSync();
+      if (syncingChoice || !isEnabled()) return;
+      const ours = Services.prefs.getStringPref(HOMEPAGE_PREF, "") === NEWTAB_URL;
+      if (readConfig().useAsHomepage !== ours) {
+        syncingChoice++;
+        try {
+          saveConfig({ useAsHomepage: ours });
+        } finally {
+          syncingChoice--;
+        }
+      }
+    })
+  );
   // Someone else (a new tab extension) took over → yield. A plain reset back to about:newtab while we're chosen
   // (e.g. Firefox's url_overrides machinery after deselecting an extension) is not a takeover → re-apply.
   Services.obs.addObserver(
@@ -309,7 +403,7 @@ export function init() {
       const A = lazy.AboutNewTab;
       if (A.newTabURL === NEWTAB_URL) return;
       if (!A.newTabURLOverridden) applyNewTab();
-      else saveLocal({ newTab: false });
+      else setNewTabChoice(false);
     }),
     "newtab-url-changed"
   );

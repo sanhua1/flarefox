@@ -17,6 +17,8 @@ export const GROUP_BAR_SIDES = ["right", "left"];
 /** Defaults follow the author's current iTab look (docs/NEWTAB-PLAN.md 1.1). */
 export const NEWTAB_DEFAULTS = Object.freeze({
   enabled: true, // page offered as a choice in Firefox Settings → Home (on for new installs since v0.7.27; Flarefox settings → New tab)
+  useAsNewTab: false, // synced: use Flarefox as Firefox's new tab page (applied only on devices with Flarefox installed)
+  useAsHomepage: false, // synced: use Flarefox as Firefox's new-window homepage (applied only on devices with Flarefox installed)
   folderGuid: "", // bookmark folder holding the groups (synced so every device uses the same folder)
 
   clockShow: true,
