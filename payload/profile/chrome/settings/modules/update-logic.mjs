@@ -213,7 +213,7 @@ export function buildPosixUpdateScript({
 
   lines.push(
     `printf '\\n=== %s ===\\n%s\\n\\n' ${quotePosix(title)} ${quotePosix(runningMsg)}`,
-    `if curl -fsSL ${quotePosix(url)} | bash; then`,
+    `if curl -fsSL -H ${quotePosix("Cache-Control: no-cache")} ${quotePosix(url)} | bash; then`,
     `  printf '\\n[flarefox] %s\\n' ${quotePosix(okMsg)}`,
     "  sleep 2"
   );
@@ -291,7 +291,7 @@ export function buildWindowsUpdateScript({
     `$installer = Join-Path $env:TEMP ("flarefox-install-" + [guid]::NewGuid().ToString("N") + ".ps1")`,
     "$exitCode = 0",
     "try {",
-    `  Invoke-RestMethod -Uri ${quotePowerShell(url)} -OutFile $installer`,
+    `  Invoke-RestMethod -Uri ${quotePowerShell(url)} -Headers @{ 'Cache-Control' = 'no-cache' } -OutFile $installer`,
     "  & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $installer",
     "  if ($LASTEXITCODE -and $LASTEXITCODE -ne 0) { throw \"Installer exited with code $LASTEXITCODE\" }",
     `  Write-Host ""`,
