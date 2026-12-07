@@ -236,6 +236,21 @@
   margin-inline-end: 4px !important;
 }
 
+/*
+ * macOS 绿灯全屏时系统不再绘制交通灯，但按钮占位盒仍占着宽度，
+ * 第一行控件会留在原地、左边空出一块。全屏时收起占位盒（Firefox 原生
+ * 也这么做，只是被上面的 !important 覆盖了），控件自然左移贴边。
+ */
+@media (-moz-platform: macos) {
+  :root:not([customizing], [chromehidden], [uc-window-popup]):is([inFullscreen], [macOSNativeFullscreen])
+    #uc-left-row1
+    > .titlebar-buttonbox-container {
+    display: none !important;
+    visibility: collapse !important;
+    margin-inline-end: 0 !important;
+  }
+}
+
 :root:not([customizing], [chromehidden], [uc-window-popup]) #uc-left-row1 #PanelUI-button,
 :root:not([customizing], [chromehidden], [uc-window-popup]) #uc-left-row1 #PanelUI-menu-button,
 :root:not([customizing], [chromehidden], [uc-window-popup]) #uc-left-row1 #fxa-toolbar-menu-button,
