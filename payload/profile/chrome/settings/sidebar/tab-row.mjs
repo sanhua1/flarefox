@@ -4,6 +4,8 @@
  * 行结构、class 规则和布局变量写入逻辑，保证预览与真实侧栏像素级一致。
  */
 
+import { annotateFavicon } from "chrome://flarefox/content/sidebar/favicon-tone.mjs";
+
 export const FALLBACK_FAVICON =
   "data:image/svg+xml," +
   encodeURIComponent(
@@ -169,6 +171,7 @@ export function updateTabRow(row, node, opts = {}) {
   if (favImg.dataset.src !== favSrc) {
     favImg.dataset.src = favSrc;
     favImg.src = favSrc;
+    annotateFavicon(favImg);
   }
 
   const displayTitle = markPrefix + (node.title || node.url || newTabLabel);
@@ -226,6 +229,7 @@ export function updatePinnedItem(item, node, extraClass = "") {
   if (img.dataset.src !== favSrc) {
     img.dataset.src = favSrc;
     img.src = favSrc;
+    annotateFavicon(img);
   }
   const dot = item.lastElementChild;
   dot.hidden = !(node.soundPlaying || node.muted);

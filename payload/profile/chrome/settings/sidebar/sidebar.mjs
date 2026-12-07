@@ -13,6 +13,8 @@ import {
 } from "chrome://flarefox/content/sidebar/tab-row.mjs";
 // 顶栏面板按钮与设置页预览共用
 import { renderPanelPills, markSelectedPill } from "chrome://flarefox/content/sidebar/panel-bar.mjs";
+// 深色背景下自动反色近黑的网站图标
+import { isDarkBackground } from "chrome://flarefox/content/sidebar/favicon-tone.mjs";
 
 /* Flarefox: native privileged tree-tabs sidebar UI.
  *
@@ -210,6 +212,10 @@ function syncThemeFromTopWindow() {
 
     if (searchBg) dst.setProperty("--sb-search-bg", searchBg);
     if (searchFg) dst.setProperty("--sb-search-fg", searchFg);
+
+    // 深色主题下让近黑的网站图标反色（判定见 favicon-tone.mjs）
+    const pageBg = getComputedStyle(document.documentElement).backgroundColor;
+    document.documentElement.dataset.faviconScheme = isDarkBackground(pageBg) ? "dark" : "light";
   } catch (_) {}
 }
 

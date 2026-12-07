@@ -19,6 +19,7 @@ import {
 } from "chrome://flarefox/content/sidebar/tab-row.mjs";
 import { renderPanelPills, markSelectedPill } from "chrome://flarefox/content/sidebar/panel-bar.mjs";
 import { visibleTopPanels } from "chrome://flarefox/content/sidebar/panel-logic.mjs";
+import { isDarkBackground } from "chrome://flarefox/content/sidebar/favicon-tone.mjs";
 
 const STRINGS = {
   zh: {
@@ -318,6 +319,9 @@ function applyColors(colors = {}) {
   set("--sb-hover-bg", colors.hoverBg);
   set("--sb-search-bg", colors.searchBg);
   set("--sb-search-fg", colors.searchFg);
+  // 深色预览下近黑的网站图标反色（与真实侧栏同一条规则）
+  const pageBg = getComputedStyle(document.documentElement).backgroundColor;
+  document.documentElement.dataset.faviconScheme = isDarkBackground(pageBg) ? "dark" : "light";
 }
 
 function setActive(id) {

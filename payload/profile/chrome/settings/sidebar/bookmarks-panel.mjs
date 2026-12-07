@@ -6,6 +6,8 @@
  * - Also receives tabs dragged from the tabs panel (pointer drag engine in sidebar.mjs).
  */
 
+import { annotateFavicon } from "chrome://flarefox/content/sidebar/favicon-tone.mjs";
+
 const Bm = ChromeUtils.importESModule("chrome://flarefox/content/modules/FlarefoxBookmarks.sys.mjs");
 const {
   indexTree,
@@ -165,6 +167,7 @@ export function createBookmarksPanel(o) {
     if (img.dataset.src !== src) {
       img.dataset.src = src;
       img.src = src;
+      annotateFavicon(img);
     }
     const t = n.title || n.url || (n.kind === "folder" ? STR.bmUntitledFolder : "");
     if (title.textContent !== t) title.textContent = t;
