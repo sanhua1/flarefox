@@ -4,6 +4,7 @@
 
 import { html, nothing, LitElement } from "chrome://global/content/vendor/lit.all.mjs";
 import * as H from "./history-logic.mjs";
+import { annotateFavicon, isDarkBackground } from "chrome://flarefox/content/sidebar/favicon-tone.mjs";
 
 const Data = ChromeUtils.importESModule("chrome://flarefox/content/modules/FlarefoxHistory.sys.mjs");
 
@@ -240,6 +241,11 @@ class ZfHistoryApp extends LitElement {
     this._lastChecked = null;
     this._onKeydown = this._onKeydown.bind(this);
     this._onPlaces = this._onPlaces.bind(this);
+    this._syncFaviconScheme = this._syncFaviconScheme.bind(this);
+    this._onThemeChange = () => {
+      setTimeout(this._syncFaviconScheme, 50);
+      setTimeout(this._syncFaviconScheme, 200);
+    };
   }
 
   createRenderRoot() {
@@ -258,9 +264,17 @@ class ZfHistoryApp extends LitElement {
       this._onPlaces
     );
     Services.obs.addObserver(this._closedObserver, Data.CLOSED_TOPIC);
+    Services.prefs.addObserver("flarefox.appearance.v1", this._onThemeChange);
+    Services.obs.addObserver(this._onThemeChange, "lightweight-theme-styling-update");
+    this._schemeMedia = window.matchMedia("(prefers-color-scheme: dark)");
+    this._schemeMedia.addEventListener("change", this._onThemeChange);
+    this._syncFaviconScheme();
     window.addEventListener("unload", () => {
       try {
         Services.obs.removeObserver(this._closedObserver, Data.CLOSED_TOPIC);
+        Services.prefs.removeObserver("flarefox.appearance.v1", this._onThemeChange);
+        Services.obs.removeObserver(this._onThemeChange, "lightweight-theme-styling-update");
+        this._schemeMedia?.removeEventListener("change", this._onThemeChange);
       } catch (_) {}
       PlacesObservers.removeListener(
         ["page-visited", "page-removed", "history-cleared", "page-title-changed"],
@@ -269,6 +283,17 @@ class ZfHistoryApp extends LitElement {
     });
     this._applyHash();
     this._loadRange();
+  }
+
+  _syncFaviconScheme() {
+    const bg = getComputedStyle(document.documentElement).backgroundColor;
+    document.documentElement.dataset.faviconScheme = isDarkBackground(bg) ? "dark" : "light";
+  }
+
+  updated() {
+    for (const img of this.querySelectorAll(".fav-box img.fav")) {
+      annotateFavicon(img);
+    }
   }
 
   willUpdate(changed) {

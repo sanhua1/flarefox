@@ -3890,6 +3890,7 @@
   const GESTURES_MODULE_URL = "chrome://flarefox/content/modules/FlarefoxGestures.sys.mjs";
   const PIN_SYNC_MODULE_URL = "chrome://flarefox/content/modules/FlarefoxPinSync.sys.mjs";
   const UPDATER_MODULE_URL = "chrome://flarefox/content/modules/FlarefoxUpdater.sys.mjs";
+  const FAVICON_TONE_MODULE_URL = "chrome://flarefox/content/modules/FlarefoxFaviconTone.sys.mjs";
   const SIDEBERY_MARK_RULE = {
     selector: '.Tab[data-discarded="true"] .title::before',
     cssVar: "content",
@@ -4112,6 +4113,13 @@
       Upd?.attachWindow(win);
     } catch (e) {
       logAlways("updater init failed", e);
+    }
+
+    // 主窗口书签工具栏 / 书签与历史菜单 / 地址栏下拉：深色背景下自动反色近黑网站图标
+    try {
+      loadFlarefoxModule(FAVICON_TONE_MODULE_URL)?.attachWindow(win);
+    } catch (e) {
+      logAlways("favicon-tone attach failed", e);
     }
 
     if (Tabs) {

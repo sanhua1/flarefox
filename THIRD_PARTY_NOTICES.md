@@ -10,12 +10,10 @@ Mozilla Public License 2.0; the full text is in
 The history page uses Lit, which ships inside Firefox
 (`chrome://global/content/vendor/lit.all.mjs`); it is not bundled here.
 
-Most of the search-engine line icons on the new tab page
+Most of the search-engine solid monochrome icons on the new tab page
 (`payload/profile/chrome/settings/newtab/newtab.html`, symbols `ei-*`) are taken from
-[Tabler Icons](https://tabler.io/icons) (outline brand icons), © 2020-2026 Paweł Kuna,
-under the MIT License; the full text is in
-[`third_party/tabler-icons/LICENSE`](third_party/tabler-icons/LICENSE).
-The DuckDuckGo and Perplexity line icons were drawn for Flarefox.
+[Simple Icons](https://simpleicons.org) (CC0 1.0 Universal).
+The Yandex (`ei-yandex`) glyph was drawn for Flarefox.
 
 The new tab page can show shortcut icons from [Simple Icons](https://simpleicons.org) (CC0) and
 [homarr-labs/dashboard-icons](https://github.com/homarr-labs/dashboard-icons) (Apache-2.0). They are

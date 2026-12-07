@@ -1,8 +1,7 @@
-/* Flarefox new tab: line-style (outline) icons for search engines (pure, no DOM).
+/* Flarefox new tab: solid monochrome icons for search engines (pure, no DOM).
  *
- * The glyphs are <symbol id="ei-…"> entries in newtab.html's sprite, drawn with the page's stroke style
- * (currentColor, so they follow the search box / menu text colour). Most are Tabler Icons outline brands
- * (MIT, https://tabler.io/icons); ei-duckduckgo and ei-perplexity are drawn for Flarefox (Tabler has none).
+ * The glyphs are <symbol id="ei-…"> entries in newtab.html's sprite, filled with currentColor
+ * so they follow the search box / menu text colour (Simple Icons, CC0, https://simpleicons.org).
  * Engines without a glyph keep their own favicon.
  */
 

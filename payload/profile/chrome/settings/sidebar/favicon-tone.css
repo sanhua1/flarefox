@@ -1,0 +1,5 @@
+/* Flarefox: 深色背景下自动反色近黑网站图标（供嵌入的原生面板如同步标签页加载，符合 default-src chrome: CSP）。 */
+:root[data-favicon-scheme="dark"] .item-icon-container.is-dark-favicon,
+:root[data-favicon-scheme="dark"] img.is-dark-favicon {
+  filter: invert(1) hue-rotate(180deg);
+}

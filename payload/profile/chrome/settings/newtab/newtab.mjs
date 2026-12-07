@@ -3,7 +3,8 @@
 
 import { NEWTAB_PREF, NEWTAB_STYLES_PREF } from "./newtab-config.mjs";
 import { formatClock, formatDateLine, msUntilNextTick } from "./clock-logic.mjs";
-import { matchLibraryIcon, luminance } from "./icon-library.mjs";
+import { matchLibraryIcon } from "./icon-library.mjs";
+import { parseCssColor, averageRgba, themeGradientColor, effectiveSearchBg, pickSearchForeground } from "./search-tone.mjs";
 import { resolveCardIcon, faviconLook, tileTextScale, gridGeometry, groupIconKey, GROUP_ICONS } from "./icon-logic.mjs";
 import { S, IS_ZH } from "./newtab-strings.mjs";
 import { engineHost, glyphForHost } from "./engine-icons.mjs";
@@ -46,14 +47,10 @@ function applyConfig() {
   r.setProperty("--search-height", c.searchHeight + "px");
   r.setProperty("--search-radius", c.searchRadius + "px");
   r.setProperty("--search-opacity", c.searchOpacity);
-  // search box colour: "" = the Flarefox theme (CSS fallbacks to --flarefox-bg / -fg); a custom colour gets a readable text colour
-  if (c.searchColor) {
-    r.setProperty("--search-bg", c.searchColor.slice(0, 7));
-    r.setProperty("--search-fg", luminance(c.searchColor.slice(0, 7)) > 0.45 ? "#1d1d22" : "#ffffff");
-  } else {
-    r.removeProperty("--search-bg");
-    r.removeProperty("--search-fg");
-  }
+  // search box background: "" = the Flarefox theme (CSS fallback to --flarefox-bg); foreground is computed in real time
+  // by updateSearchTone() from the composited wallpaper + mask + search box surface (not the raw theme / box colour alone)
+  if (c.searchColor) r.setProperty("--search-bg", c.searchColor.slice(0, 7));
+  else r.removeProperty("--search-bg");
   r.setProperty("--icon-size", c.iconSize + "px");
   r.setProperty("--icon-radius", SHAPE_RADIUS[c.iconShape]);
   r.setProperty("--icon-opacity", c.iconOpacity);
@@ -76,6 +73,72 @@ function applyConfig() {
   layoutGrid();
   tickClock();
   applyWallpaper();
+  updateSearchTone();
+}
+
+// ---------------------------------------------------------------------------
+// Search box foreground tone (real-time composited contrast)
+// ---------------------------------------------------------------------------
+
+let toneCanvas = null;
+let toneCtx = null;
+
+function searchSampleRect() {
+  const vw = Math.max(1, window.innerWidth);
+  const vh = Math.max(1, window.innerHeight);
+  const el = $("search");
+  const r = el && !el.hidden ? el.getBoundingClientRect() : null;
+  if (r && r.width >= 2 && r.height >= 2) return { left: r.left, top: r.top, width: r.width, height: r.height, vw, vh };
+  const width = Math.min(state.config.searchWidth, Math.max(200, vw - 160));
+  return { left: (vw - width) / 2, top: vh * 0.3, width, height: state.config.searchHeight, vw, vh };
+}
+
+/** Average wallpaper RGB directly behind #search (before #mask and #search itself). */
+function sampleBehindSearch() {
+  const c = state.config;
+  const rect = searchSampleRect();
+  const canvas = $("wall-canvas");
+  const isImageWall = wallKey && wallKey !== "theme" && !wallKey.startsWith("color:");
+  if (isImageWall && canvas && canvas.width > 0 && canvas.height > 0) {
+    try {
+      if (!toneCanvas) {
+        toneCanvas = document.createElement("canvas");
+        toneCanvas.width = 16;
+        toneCanvas.height = 4;
+        toneCtx = toneCanvas.getContext("2d", { willReadFrequently: true });
+      }
+      const sx = Math.max(0, Math.floor((rect.left / rect.vw) * canvas.width));
+      const sy = Math.max(0, Math.floor((rect.top / rect.vh) * canvas.height));
+      const sw = Math.max(1, Math.min(canvas.width - sx, Math.ceil((rect.width / rect.vw) * canvas.width)));
+      const sh = Math.max(1, Math.min(canvas.height - sy, Math.ceil((rect.height / rect.vh) * canvas.height)));
+      toneCtx.clearRect(0, 0, 16, 4);
+      toneCtx.drawImage(canvas, sx, sy, sw, sh, 0, 0, 16, 4);
+      return averageRgba(toneCtx.getImageData(0, 0, 16, 4).data);
+    } catch {}
+  }
+  if (c.wallpaperType === "color") return parseCssColor(c.wallpaperColor);
+  const themeBg = getComputedStyle(document.documentElement).getPropertyValue("--flarefox-bg").trim();
+  const t = ((rect.left + rect.width / 2) / rect.vw + (rect.top + rect.height / 2) / rect.vh) / 2;
+  return themeGradientColor(themeBg, t);
+}
+
+/** Recompute --search-fg (#ffffff / #1d1d22) from the actual composited colour of #search. */
+function updateSearchTone() {
+  const c = state.config;
+  const behindRgb = sampleBehindSearch();
+  const themeBg = getComputedStyle(document.documentElement).getPropertyValue("--flarefox-bg").trim();
+  const boxColor = c.searchColor ? c.searchColor.slice(0, 7) : themeBg || "#000000";
+  const focused = !!$("search")?.matches(":focus-within");
+  const effBg = effectiveSearchBg({
+    behindRgb,
+    wallMask: c.wallpaperMask,
+    boxColor,
+    boxOpacity: c.searchOpacity,
+    focused,
+  });
+  const fg = pickSearchForeground(effBg);
+  document.documentElement.style.setProperty("--search-fg", fg);
+  return { behindRgb, effBg, fg, focused };
 }
 
 // ---------------------------------------------------------------------------
@@ -132,6 +195,7 @@ function setWallBackground(css) {
   dropWallImage();
   $("wallpaper").style.setProperty("--wall-bg", css);
   $("wallpaper").classList.remove("loading");
+  updateSearchTone();
 }
 
 /** Canvas size (device pixels) and blur for the current window: { w, ht, blur, key }. */
@@ -160,6 +224,7 @@ function drawCover(img, w, ht, blur) {
   ctx.filter = blur > 0 ? `blur(${blur}px)` : "none";
   ctx.drawImage(img, (w - dw) / 2, (ht - dh) / 2, dw, dh);
   ctx.filter = "none";
+  updateSearchTone();
 }
 
 /** Draw the original blurred into the canvas; skipped when size / blur did not change. */
@@ -294,6 +359,7 @@ async function applyWallpaper() {
     dropWallImage();
     el.style.removeProperty("--wall-bg");
     el.classList.remove("loading");
+    updateSearchTone();
     return;
   }
   if (key.startsWith("color:")) return setWallBackground(c.wallpaperColor);
@@ -562,6 +628,8 @@ function bindSearch() {
   document.addEventListener("mousedown", (e) => {
     if (!e.target.closest("#engine-list, #engine-btn")) $("engine-list").hidden = true;
   });
+  $("search").addEventListener("focusin", () => updateSearchTone());
+  $("search").addEventListener("focusout", () => queueMicrotask(updateSearchTone));
   Services.obs.addObserver(refreshEngineObserver, "browser-search-engine-modified");
   window.addEventListener("unload", () => Services.obs.removeObserver(refreshEngineObserver, "browser-search-engine-modified"));
 }
@@ -1030,6 +1098,7 @@ async function main() {
   new ResizeObserver(() => {
     layoutGrid();
     scheduleBake();
+    updateSearchTone();
   }).observe(document.documentElement);
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape") {
@@ -1037,18 +1106,35 @@ async function main() {
       closeSettingsDrawer();
     }
   });
+  let themeToneT1 = 0;
+  let themeToneT2 = 0;
+  const onThemeChange = () => {
+    clearTimeout(themeToneT1);
+    clearTimeout(themeToneT2);
+    themeToneT1 = setTimeout(updateSearchTone, 50);
+    themeToneT2 = setTimeout(updateSearchTone, 200);
+  };
+  const schemeMedia = window.matchMedia("(prefers-color-scheme: dark)");
+  schemeMedia.addEventListener("change", onThemeChange);
   PlacesObservers.addListener(PLACES_EVENTS, placesListener);
   Services.prefs.addObserver(NEWTAB_PREF, prefObserver);
   Services.prefs.addObserver(NEWTAB_STYLES_PREF, prefObserver);
+  Services.prefs.addObserver("flarefox.appearance.v1", onThemeChange);
+  Services.obs.addObserver(onThemeChange, "lightweight-theme-styling-update");
   window.addEventListener("unload", () => {
     PlacesObservers.removeListener(PLACES_EVENTS, placesListener);
     Services.prefs.removeObserver(NEWTAB_PREF, prefObserver);
     Services.prefs.removeObserver(NEWTAB_STYLES_PREF, prefObserver);
+    Services.prefs.removeObserver("flarefox.appearance.v1", onThemeChange);
+    Services.obs.removeObserver(onThemeChange, "lightweight-theme-styling-update");
+    schemeMedia.removeEventListener("change", onThemeChange);
+    clearTimeout(themeToneT1);
+    clearTimeout(themeToneT2);
     clearTimeout(clockTimer);
     dropWallImage();
   });
   // diagnostics hook for tools/checks
-  window.flarefoxNewTab = { state, reloadGroups, applyConfig, uploadWallpaper };
+  window.flarefoxNewTab = { state, reloadGroups, applyConfig, uploadWallpaper, updateSearchTone };
 }
 
 main().catch((e) => console.error("[newtab] init failed", e));

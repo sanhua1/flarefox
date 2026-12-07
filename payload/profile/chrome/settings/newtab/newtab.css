@@ -151,7 +151,7 @@ body.shadow .label {
   padding: 0 calc(var(--search-cap) - 14px) 0 calc(var(--search-cap) - 15px);
   margin-bottom: 5vh;
   flex: none;
-  transition: background 0.2s;
+  transition: background 0.2s, color 0.2s;
 }
 #search:focus-within {
   background: color-mix(in srgb, var(--search-bg) min(100%, calc((var(--search-opacity) + 0.15) * 100%)), transparent);
@@ -176,6 +176,11 @@ body.shadow .label {
 #engine-glyph {
   width: 22px;
   height: 22px;
+}
+#engine-glyph,
+.engine-glyph {
+  fill: currentColor;
+  stroke: none;
 }
 #engine-btn .caret {
   width: 12px;

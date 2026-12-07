@@ -338,6 +338,15 @@ body {
   display: block;
 }
 
+/*
+ * 深色主题下，近黑的网站图标自动反色（判断见 favicon-tone.mjs）；
+ * invert + hue-rotate 是近似“保留色相的反色”：黑色变白色，彩色图标色相基本不变。
+ * 浅色主题、白色 / 彩色图标不加这个 class，保持原样。
+ */
+:root[data-favicon-scheme="dark"] .fav-img.is-dark-favicon {
+  filter: invert(1) hue-rotate(180deg);
+}
+
 .fav-spinner {
   display: none;
   width: calc(var(--sb-icon-size) * 0.8);
