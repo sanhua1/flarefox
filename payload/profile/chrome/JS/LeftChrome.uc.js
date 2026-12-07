@@ -3001,10 +3001,11 @@
   }
 
   const FIXED_EXT_ROW_ID = "unified-extensions-button";
+  const QUICK_ADD_EXT_ROW_ID = "flarefox-newtab-quick-add";
 
-  /** 第四行只接收扩展按钮，并固定保留 Firefox 扩展入口。 */
+  /** 第四行只接收扩展按钮，并固定保留 Firefox 扩展入口与新标签页快捷添加按钮。 */
   function isExtRowAction(node) {
-    return node?.id === FIXED_EXT_ROW_ID || isExtensionAction(node);
+    return node?.id === FIXED_EXT_ROW_ID || node?.id === QUICK_ADD_EXT_ROW_ID || isExtensionAction(node);
   }
 
   const ROW1_IDS = new Set([
@@ -3150,11 +3151,14 @@
       }
     }
 
-    // 即使 Firefox 重排了原生节点，也把扩展入口恢复到首位。
+    // 即使 Firefox 重排了原生节点，也把扩展入口恢复到首位，新标签页快捷添加按钮紧跟其右。
     const fixedLauncher = findWidgetNode(FIXED_EXT_ROW_ID);
     if (fixedLauncher?.parentNode === row3 && row3.firstChild !== fixedLauncher) {
       row3.insertBefore(fixedLauncher, row3.firstChild);
     }
+    try {
+      win.__flarefoxNewTabQuickAdd?.syncPlacement?.();
+    } catch (_) {}
 
     // Hide empty/leftover customization-target so it doesn't take a flex slot
     if (target) {
@@ -3764,6 +3768,36 @@
     }).openPopup(anchor, "after_start");
   }
 
+  /**
+   * 启动时 Firefox 会异步恢复“上次保存的侧栏状态”（SessionStore.restoreSidebar / 备用状态 /
+   * 从打开者窗口继承 → SidebarController.updateUIState → SidebarState.loadCurrentState）。
+   * 上次存的是“侧栏关闭”（卸载期间原版 Firefox 运行过、全新 profile、启动几秒就退出……）时，
+   * 恢复若晚于 boot 里的 ensurePreferredSidebar，就会 hide() 掉刚打开的 Flarefox 侧栏，
+   * 只剩左上角面板。所以：每次 updateUIState 完成后、以及侧栏初始化完成后，再确认一次。
+   */
+  function guardSidebarRestore() {
+    const SC = win.SidebarController;
+    if (!SC || SC.__ucRestoreGuard) return;
+    SC.__ucRestoreGuard = true;
+    const recheck = () => {
+      if (!win.closed) ensurePreferredSidebar(0);
+    };
+    if (typeof SC.updateUIState === "function") {
+      const origUpdate = SC.updateUIState;
+      SC.updateUIState = function (...args) {
+        const result = origUpdate.apply(this, args);
+        Promise.resolve(result).then(recheck, recheck);
+        return result;
+      };
+    }
+    // 守卫装上之前就已开始的恢复：初始化完成时、以及稍后各再确认一次
+    Promise.resolve(SC.promiseInitialized).then(
+      () => win.setTimeout(recheck, 0),
+      () => {}
+    );
+    win.setTimeout(recheck, 2500);
+  }
+
   /** 根据设置打开首选侧栏：优先原生特权树形侧栏，关闭时回退到 Sidebery。 */
   function ensurePreferredSidebar(attempt = 0) {
     const Tabs = loadFlarefoxModule(TABS_MODULE_URL);
@@ -3781,7 +3815,9 @@
         try {
           controller.browser?.removeAttribute?.("transparent");
         } catch (_) {}
-        if (!controller.isOpen || controller.currentID !== id) {
+        // 打开中但页面被换成了 about:blank（Firefox hide() 的做法）也算没打开，重新 show
+        const loaded = controller.browser?.getAttribute?.("src") === Tabs.SIDEBAR_URL;
+        if (!controller.isOpen || controller.currentID !== id || !loaded) {
           Promise.resolve(controller.show(id))
             .then(() => {
               syncWidth();
@@ -3886,6 +3922,7 @@
   const WIDGETS_MODULE_URL = "chrome://flarefox/content/modules/FlarefoxWidgets.sys.mjs";
   const PANELS_MODULE_URL = "chrome://flarefox/content/modules/FlarefoxPanels.sys.mjs";
   const NEWTAB_MODULE_URL = "chrome://flarefox/content/modules/FlarefoxNewTab.sys.mjs";
+  const NEWTAB_QUICK_ADD_MODULE_URL = "chrome://flarefox/content/modules/FlarefoxNewTabQuickAdd.sys.mjs";
   const URLBAR_FULL_MODULE_URL = "chrome://flarefox/content/modules/FlarefoxUrlbarFull.sys.mjs";
   const GESTURES_MODULE_URL = "chrome://flarefox/content/modules/FlarefoxGestures.sys.mjs";
   const PIN_SYNC_MODULE_URL = "chrome://flarefox/content/modules/FlarefoxPinSync.sys.mjs";
@@ -4097,6 +4134,13 @@
       loadFlarefoxModule(NEWTAB_MODULE_URL)?.init();
     } catch (e) {
       logAlways("newtab init failed", e);
+    }
+
+    // 扩展行新标签页快捷添加按钮（仅在启用且设为新标签页时显示）
+    try {
+      loadFlarefoxModule(NEWTAB_QUICK_ADD_MODULE_URL)?.attachWindow(win);
+    } catch (e) {
+      logAlways("newtab quick-add attach failed", e);
     }
 
     // 设置同步：写入 Firefox 同步“设置”引擎的控制 pref（默认开启，幂等）
@@ -4323,6 +4367,7 @@
       bindFlarefoxModules();
       bindDevQuitHook();
       bindDevEvalHook();
+      guardSidebarRestore();
       ensurePreferredSidebar();
       bindThemeSync();
       root.setAttribute("uc-left-chrome", "ready");

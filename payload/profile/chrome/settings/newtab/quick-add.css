@@ -1,0 +1,126 @@
+/* Flarefox new tab quick-add toolbar popup (embedded inside #flarefox-newtab-quick-add-panel). */
+
+:root {
+  --qa-bg: var(--flarefox-panel-bg, #23252b);
+  --qa-fg: var(--flarefox-panel-fg, #eef0f4);
+  --qa-border: var(--flarefox-panel-border, rgba(255, 255, 255, 0.14));
+  --qa-field-bg: color-mix(in srgb, var(--qa-fg) 8%, transparent);
+  --panel-bg: var(--qa-bg);
+  --panel-fg: var(--qa-fg);
+  --panel-border: var(--qa-border);
+  --field-bg: var(--qa-field-bg);
+  --accent: var(--flarefox-accent, #1677ff);
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --qa-bg: var(--flarefox-panel-bg, #ffffff);
+  --qa-fg: var(--flarefox-panel-fg, #1c1d22);
+  --qa-border: var(--flarefox-panel-border, rgba(0, 0, 0, 0.14));
+  --qa-field-bg: color-mix(in srgb, var(--qa-fg) 6%, transparent);
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: auto;
+  min-height: 100%;
+  overflow-x: hidden;
+  overflow-y: auto;
+  background: var(--qa-bg);
+  color: var(--qa-fg);
+  user-select: text;
+}
+
+.qa-form {
+  width: 100%;
+  padding: 14px 16px 16px;
+}
+
+.qa-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.qa-header h3 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.qa-close {
+  border: 0;
+  background: none;
+  color: inherit;
+  opacity: 0.65;
+  font-size: 18px;
+  line-height: 1;
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+}
+
+.qa-close:hover {
+  opacity: 1;
+  background: color-mix(in srgb, currentColor 10%, transparent);
+}
+
+.qa-body .field {
+  margin-bottom: 10px;
+}
+
+.qa-body .preview-row {
+  margin-bottom: 12px;
+}
+
+.qa-body .preview-row .tile {
+  --icon-size: 48px;
+}
+
+.qa-body select.ctl option {
+  background: var(--qa-bg);
+  color: var(--qa-fg);
+}
+
+.qa-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.qa-form .seg button.on {
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+  border-color: var(--accent);
+  color: var(--qa-fg);
+  font-weight: 600;
+}
+
+.qa-form .btn.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--qa-accent-fg, #ffffff);
+  font-weight: 500;
+}
+
+.qa-form .dup-hint {
+  border-inline-start: 3px solid var(--accent);
+}
+
+.toast {
+  bottom: 12px;
+  max-width: calc(100% - 24px);
+  font-size: 12px;
+  padding: 7px 12px;
+  border: 1px solid var(--qa-border);
+}

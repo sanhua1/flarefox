@@ -3,12 +3,12 @@
 
 import { NEWTAB_PREF, NEWTAB_STYLES_PREF } from "./newtab-config.mjs";
 import { formatClock, formatDateLine, msUntilNextTick } from "./clock-logic.mjs";
-import { matchLibraryIcon } from "./icon-library.mjs";
 import { parseCssColor, averageRgba, themeGradientColor, effectiveSearchBg, pickSearchForeground } from "./search-tone.mjs";
-import { resolveCardIcon, faviconLook, tileTextScale, gridGeometry, groupIconKey, GROUP_ICONS } from "./icon-logic.mjs";
+import { gridGeometry, groupIconKey, GROUP_ICONS } from "./icon-logic.mjs";
 import { S, IS_ZH } from "./newtab-strings.mjs";
 import { engineHost, glyphForHost } from "./engine-icons.mjs";
 import { h, toast, openMenu, closeMenu, openDialog, getSearchService } from "./newtab-ui.mjs";
+import { renderTile, createShortcutEditor } from "./shortcut-editor.mjs";
 import { openSettingsDrawer, closeSettingsDrawer } from "./newtab-settings.mjs";
 import { uploadImage, releaseImage, providerLabel } from "chrome://flarefox/content/modules/image-host.mjs";
 
@@ -36,6 +36,7 @@ document.title = S.title;
 // ---------------------------------------------------------------------------
 
 const SHAPE_RADIUS = { round: "50%", rounded: "22%", square: "8%" };
+let renderedAddTile = null;
 
 function applyConfig() {
   const c = state.config;
@@ -70,7 +71,11 @@ function applyConfig() {
   $("clock").hidden = !c.clockShow;
   $("date").hidden = !c.dateShow;
   $("search").hidden = !c.searchShow;
-  layoutGrid();
+  if (renderedAddTile !== null && renderedAddTile !== !!c.addTileShow) {
+    renderGrid();
+  } else {
+    layoutGrid();
+  }
   tickClock();
   applyWallpaper();
   updateSearchTone();
@@ -662,6 +667,7 @@ function renderGroups() {
       btn.dataset.guid = g.guid;
       btn.addEventListener("click", () => selectGroup(g.guid));
       btn.addEventListener("contextmenu", (e) => {
+        if (e.shiftKey) return;
         e.preventDefault();
         groupMenu(e, g);
       });
@@ -685,7 +691,7 @@ function renderGroups() {
 let lastLayout = "";
 function layoutGrid() {
   const c = state.config;
-  const count = (activeGroup()?.items.length ?? 0) + 1; // + "add" tile
+  const count = Math.max(1, (activeGroup()?.items.length ?? 0) + (c.addTileShow ? 1 : 0));
   const geo = gridGeometry({
     available: window.innerWidth - 160,
     maxWidth: c.gridMaxWidth,
@@ -702,50 +708,8 @@ function layoutGrid() {
   r.setProperty("--cell-width", geo.cellWidth + "px");
 }
 
-/** RGBA of an image scaled to 32×32 (for faviconLook). */
-function samplePixels(img) {
-  const c = document.createElement("canvas");
-  c.width = c.height = 32;
-  const ctx = c.getContext("2d", { willReadFrequently: true });
-  ctx.drawImage(img, 0, 0, 32, 32);
-  return ctx.getImageData(0, 0, 32, 32).data;
-}
-
-/** Tile: starts as the text tile and swaps in an image only after a real one loaded → never a blank tile. */
 function tileFor(item) {
-  const icon = resolveCardIcon(item, item.style, state.iconIndex);
-  const tile = h("div", { class: "tile" });
-  const text = h("span", { class: "tile-text" }, icon.text);
-  text.style.fontSize = `calc(var(--icon-size) * ${tileTextScale(icon.text)})`;
-  tile.style.setProperty("--tile-bg", icon.bg);
-  tile.append(text);
-  const show = (img, fit, bg) => {
-    img.alt = "";
-    img.draggable = false;
-    img.className = fit === "cover" ? "" : fit; // glyph / logo / favicon: sized in newtab.css
-    tile.replaceChildren(img);
-    tile.style.setProperty("--tile-bg", bg || "transparent");
-  };
-  let i = 0;
-  const next = () => {
-    if (i >= icon.images.length) return;
-    const cand = icon.images[i++];
-    const img = new Image();
-    img.onload = () => {
-      if (cand.fit !== "favicon") return show(img, cand.fit, cand.bg);
-      // page-icon: answers with Firefox's generic 16px globe when nothing is cached → treat as missing
-      if (img.naturalWidth <= 16) return next();
-      let look = { fit: "favicon", bg: "#ffffff" };
-      try {
-        look = faviconLook(samplePixels(img), 32, img.naturalWidth);
-      } catch {}
-      show(img, look.fit, look.bg);
-    };
-    img.onerror = next;
-    img.src = cand.fit === "favicon" ? cand.src + "#size=128" : cand.src;
-  };
-  next();
-  return tile;
+  return renderTile(item, state.iconIndex);
 }
 
 let dragGuid = null;
@@ -763,6 +727,7 @@ function cardFor(item, index, group) {
     openUrl(item.url, "tab", true);
   });
   a.addEventListener("contextmenu", (e) => {
+    if (e.shiftKey) return;
     e.preventDefault();
     cardMenu(e, item, group);
   });
@@ -803,7 +768,10 @@ function cardFor(item, index, group) {
 function renderGrid() {
   const grid = $("grid");
   const empty = $("empty");
+  const gridArea = $("grid-area");
   const g = activeGroup();
+  renderedAddTile = !!state.config.addTileShow;
+  gridArea.querySelector(".empty-group-hint")?.remove();
   grid.hidden = !g;
   if (!g) {
     grid.replaceChildren();
@@ -811,15 +779,23 @@ function renderGrid() {
     return;
   }
   empty.hidden = true;
-  const add = h("a", { class: "card add", href: "#", draggable: "false" }, [
-    h("div", { class: "tile" }, [h("svg", {}, [h("use", { href: "#i-plus" })])]),
-    h("div", { class: "label" }, S.addIcon),
-  ]);
-  add.addEventListener("click", (e) => {
-    e.preventDefault();
-    editItemDialog(null, g);
-  });
-  grid.replaceChildren(...g.items.map((item, i) => cardFor(item, i, g)), add);
+  const cards = g.items.map((item, i) => cardFor(item, i, g));
+  if (state.config.addTileShow) {
+    const add = h("a", { class: "card add", href: "#", draggable: "false" }, [
+      h("div", { class: "tile" }, [h("svg", {}, [h("use", { href: "#i-plus" })])]),
+      h("div", { class: "label" }, S.addIcon),
+    ]);
+    add.addEventListener("click", (e) => {
+      e.preventDefault();
+      editItemDialog(null, g);
+    });
+    cards.push(add);
+  }
+  grid.replaceChildren(...cards);
+  if (!cards.length) {
+    grid.hidden = true;
+    gridArea.append(h("p", { class: "empty-group-hint" }, S.emptyGroupHint));
+  }
   layoutGrid();
 }
 
@@ -891,114 +867,42 @@ function groupMenu(e, g) {
   ]);
 }
 
-function editItemDialog(item, group) {
-  const style = { kind: "auto", text: "", bg: "", src: "", ...(item?.style || {}) };
-  const title = h("input", { class: "ctl", type: "text", value: item?.title || "", placeholder: S.titlePh });
-  const url = h("input", { class: "ctl", type: "url", value: item?.url || "", placeholder: "https://" });
-  const text = h("input", { class: "ctl", type: "text", value: style.text, placeholder: S.tileTextPh, maxlength: "8" });
-  const bg = h("input", { type: "color", value: /^#[0-9a-f]{6}$/i.test(style.bg) ? style.bg : "#1677ff" });
-  const src = h("input", { class: "ctl", type: "url", value: style.src, placeholder: "https://…png" });
-  const preview = h("div", { class: "preview-row" });
-  const kinds = [
-    ["auto", S.kindAuto],
-    ["text", S.kindText],
-    ["image", S.kindImage],
-  ];
-  const seg = h("div", { class: "seg" });
-  const libHint = h("p", { class: "hint" });
-  let kind = style.kind;
-  let bgTouched = !!style.bg;
-  bg.addEventListener("input", () => (bgTouched = true));
-  const textRow = h("label", { class: "field" }, [h("span", {}, S.tileText), text]);
-  const bgRow = h("div", { class: "row-ctl" }, [h("span", {}, S.tileBg), bg]);
-  // upload instead of pasting a link: the file goes to the image host, its direct link fills the field
-  const file = h("input", { type: "file", accept: "image/*", hidden: true });
-  const uploadBtn = h("button", { class: "btn", type: "button" }, S.uploadImage);
-  let uploadedHere = ""; // uploaded in this dialog and not saved yet → deleted again on cancel
-  uploadBtn.addEventListener("click", () => file.click());
-  file.addEventListener("change", async () => {
-    const f = file.files?.[0];
-    file.value = "";
-    if (!f) return;
-    uploadBtn.disabled = true;
-    try {
-      const url = await uploadWithToast(f);
-      if (uploadedHere && uploadedHere !== url) releaseImage(uploadedHere);
-      uploadedHere = url;
-      src.value = url;
-      refresh();
-    } catch {
-    } finally {
-      uploadBtn.disabled = false;
-    }
-  });
-  const srcRow = h("div", { class: "field" }, [
-    h("span", {}, S.imageUrl),
-    h("div", { class: "src-row" }, [src, uploadBtn, file]),
-    h("p", { class: "hint" }, S.imageHint(providerLabel())),
+function pageMenu(e) {
+  openMenu(e, [
+    { label: S.addIcon, run: () => editItemDialog(null, activeGroup()) },
+    { label: S.newGroup, run: () => editGroupDialog(null) },
+    "-",
+    {
+      label: state.config.minimal ? S.exitMinimal : S.enterMinimal,
+      run: () => Data.saveConfig({ minimal: !state.config.minimal }),
+    },
+    { label: S.settings, run: () => openSettingsDrawer({ Data, uploadWallpaper, preview }) },
   ]);
-  const current = () => ({
-    kind,
-    text: text.value.trim(),
-    bg: bgTouched ? bg.value : "",
-    src: src.value.trim(),
+}
+
+function editItemDialog(item, group) {
+  const editor = createShortcutEditor({
+    item,
+    group,
+    groups: state.groups,
+    allowGroupSelect: !item && !group,
+    getIconIndex: () => state.iconIndex,
+    Data,
+    uploadWithToast,
+    releaseIfUnused,
+    toast,
   });
-  const refresh = () => {
-    seg.querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.kind === kind));
-    textRow.hidden = kind === "image";
-    srcRow.hidden = kind !== "image";
-    const lib = kind === "auto" ? matchLibraryIcon(url.value.trim(), state.iconIndex) : null;
-    libHint.textContent = lib ? S.libraryHint(lib.source === "simple-icons" ? "Simple Icons" : "dashboard-icons", lib.name) : "";
-    libHint.hidden = !lib;
-    const fake = { title: title.value || url.value, url: url.value, style: current() };
-    preview.replaceChildren(tileFor(fake), h("div", {}, [h("div", {}, fake.title || "—"), h("div", { class: "hint" }, url.value)]));
-  };
-  for (const [k, label] of kinds) {
-    const b = h("button", { type: "button" }, label);
-    b.dataset.kind = k;
-    b.addEventListener("click", () => {
-      kind = k;
-      refresh();
-    });
-    seg.append(b);
-  }
-  for (const el of [title, url, text, bg, src]) el.addEventListener("change", refresh);
-  refresh();
   openDialog({
     title: item ? S.editIcon : S.addIcon,
-    body: [
-      preview,
-      h("label", { class: "field" }, [h("span", {}, S.url), url]),
-      h("label", { class: "field" }, [h("span", {}, S.titleLabel), title]),
-      h("div", { class: "field" }, [h("span", {}, S.iconKind), seg, libHint]),
-      textRow,
-      bgRow,
-      srcRow,
-    ],
+    body: editor.nodes,
     ok: async () => {
-      let u = url.value.trim();
-      if (!u) return false;
-      if (!/^[a-z][a-z0-9+.-]*:/i.test(u)) u = "https://" + u;
-      try {
-        new URL(u);
-      } catch {
-        toast(S.badUrl);
-        return false;
-      }
-      const t = title.value.trim() || u.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "");
-      const st = current();
-      const styleToSave = st.kind === "auto" && !st.text && !st.bg ? null : st;
-      const oldSrc = item?.style?.src || "";
-      if (item) await Data.updateItem(item.guid, { title: t, url: u, style: styleToSave });
-      else await Data.addItem(group.guid, { title: t, url: u, style: styleToSave });
-      const newSrc = styleToSave?.src || "";
-      if (oldSrc && oldSrc !== newSrc) releaseIfUnused(oldSrc);
-      if (uploadedHere && uploadedHere !== newSrc) releaseIfUnused(uploadedHere);
-      uploadedHere = "";
+      const res = await editor.submit();
+      if (!res) return false;
+      if (!item && res.groupGuid) state.current = res.groupGuid;
       return true;
     },
-    onCancel: () => uploadedHere && releaseIfUnused(uploadedHere),
-    focus: item ? title : url,
+    onCancel: () => editor.cleanup(),
+    focus: editor.focusEl,
   });
 }
 
@@ -1100,6 +1004,12 @@ async function main() {
     scheduleBake();
     updateSearchTone();
   }).observe(document.documentElement);
+  document.addEventListener("contextmenu", (e) => {
+    if (e.defaultPrevented || e.shiftKey) return;
+    if (e.target.closest("input, textarea, select, [contenteditable], #drawer, #dialog-layer, #menu, #suggest-list, #engine-list")) return;
+    e.preventDefault();
+    pageMenu(e);
+  });
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape") {
       closeMenu();

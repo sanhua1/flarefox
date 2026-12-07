@@ -226,6 +226,7 @@ export async function openSettingsDrawer(context) {
       range(S.labelSize, "labelSize", c, 9, 24),
       color(S.labelColor, "labelColor", c),
       toggle(S.iconNewTabOpt, "iconNewTab", c),
+      toggle(S.addTileShow, "addTileShow", c),
     ]),
     section(S.sGroups, [
       seg(S.side, "groupBarSide", c, [

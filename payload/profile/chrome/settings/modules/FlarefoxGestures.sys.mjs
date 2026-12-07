@@ -36,6 +36,9 @@ const HTML_NS = "http://www.w3.org/1999/xhtml";
 const ACTOR_NAME = "FlarefoxGestures";
 const ACTOR_URL = "chrome://flarefox/content/modules/FlarefoxGesturesActor.sys.mjs";
 const SUPPRESS_MS = 1200;
+const CUSTOM_MENU_NATIVE_SELECTOR =
+  "input, textarea, select, [contenteditable], #drawer, #dialog-layer, #menu, #suggest-list, #engine-list";
+const replayedContextEvents = new WeakSet();
 
 // ---------------------------------------------------------------------------
 // settings (process-wide cache, refreshed by a pref observer)
@@ -122,6 +125,7 @@ class GestureController {
     this.state = null; // { browser, points, rec, pattern, drawing, lastX, lastY }
     this.suppressUntil = 0;
     this.heldMenu = null; // { x, y } screen coords of a context menu held back while the button is down
+    this.heldPageContextMenu = null; // deferred in-process custom contextmenu (macOS / Linux mousedown order)
     this.trace = []; // diagnostics: last ~40 decisions ("down ok", "down skip: …", "cancel: …", "up …")
     this.last = null; // diagnostics (tools/checks/gestures-basic.js): { pattern, command, time }
     this.canvas = null;
@@ -194,6 +198,7 @@ class GestureController {
       return;
     }
     this.heldMenu = null;
+    this.heldPageContextMenu = null;
     this.suppressUntil = 0;
     const s = this.settings;
     if (!s.enabled || e.shiftKey || !s.gestures.length) {
@@ -247,6 +252,7 @@ class GestureController {
     if (st.drawing) {
       this.suppressUntil = Date.now() + SUPPRESS_MS;
       this.heldMenu = null;
+      this.heldPageContextMenu = null;
       const pattern = st.rec.pattern;
       const match = matchGesture(pattern, this.settings.gestures, this.settings.tolerance);
       const g = match?.gesture;
@@ -261,6 +267,37 @@ class GestureController {
         // after the mouseup has been delivered, so commands never run inside the event dispatch
         this.win.setTimeout(() => this.run(g.command, st.browser, st.start), 0);
       }
+      return;
+    }
+    if (this.heldPageContextMenu) {
+      // macOS / Linux: no gesture was drawn on a custom-contextmenu in-process page → replay contextmenu on release
+      const held = this.heldPageContextMenu;
+      this.heldPageContextMenu = null;
+      this.heldMenu = null;
+      this.win.setTimeout(() => {
+        try {
+          if (!held.target?.isConnected) return;
+          const view = held.view || held.target.ownerDocument?.defaultView || this.win;
+          const ev = new view.MouseEvent("contextmenu", {
+            bubbles: true,
+            cancelable: true,
+            view,
+            button: 2,
+            buttons: 0,
+            clientX: held.clientX,
+            clientY: held.clientY,
+            screenX: held.screenX,
+            screenY: held.screenY,
+            ctrlKey: held.ctrlKey,
+            altKey: held.altKey,
+            metaKey: held.metaKey,
+          });
+          replayedContextEvents.add(ev);
+          held.target.dispatchEvent(ev);
+        } catch (err) {
+          console.error("[FlarefoxGestures] replay custom contextmenu", err);
+        }
+      }, 0);
       return;
     }
     if (this.heldMenu) {
@@ -287,12 +324,38 @@ class GestureController {
     this.hideOverlay();
     if (st?.drawing) this.suppressUntil = Date.now() + SUPPRESS_MS;
     this.heldMenu = null;
+    this.heldPageContextMenu = null;
   }
 
   /** Page-level contextmenu event (in-process pages see it here first). */
   onContextMenuEvent(e) {
+    if (replayedContextEvents.has(e)) return;
     if (this.state?.drawing || Date.now() < this.suppressUntil) {
       if (!this.contentBrowserFor(e)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
+    // macOS / Linux fire contextmenu on mousedown before we know whether the user is starting a gesture.
+    // For privileged in-process pages that render their own custom context menu (e.g. about:flarefox-newtab),
+    // hold the event until mouseup so right-drag gestures work cleanly without flashing the custom menu.
+    if (this.state && !e.shiftKey) {
+      if (!this.contentBrowserFor(e)) return;
+      const target = e.composedTarget || e.target;
+      const doc = target?.ownerDocument;
+      if (!doc || doc === this.doc || !doc.documentElement?.hasAttribute?.("data-flarefox-custom-contextmenu")) return;
+      if (target.closest?.(CUSTOM_MENU_NATIVE_SELECTOR)) return;
+      this.heldPageContextMenu = {
+        target,
+        view: e.view,
+        clientX: e.clientX,
+        clientY: e.clientY,
+        screenX: e.screenX,
+        screenY: e.screenY,
+        ctrlKey: e.ctrlKey,
+        altKey: e.altKey,
+        metaKey: e.metaKey,
+      };
       e.preventDefault();
       e.stopPropagation();
     }

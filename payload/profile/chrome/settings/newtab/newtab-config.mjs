@@ -51,6 +51,7 @@ export const NEWTAB_DEFAULTS = Object.freeze({
   labelSize: 12,
   labelColor: "#ffffff",
   iconNewTab: true,
+  addTileShow: false, // show the "+" add-shortcut card in the grid (off by default; right-click background or toolbar button)
 
   groupBarSide: "right",
   groupBarLabels: true,
@@ -211,4 +212,52 @@ export function normalizeStyles(raw) {
     out[guid] = value === null ? null : normalizeCardStyle(value);
   }
   return out;
+}
+
+/** Trim & prepend https:// when no scheme is present; returns valid URL string or "". */
+export function normalizeShortcutUrl(input) {
+  let u = typeof input === "string" ? input.trim() : "";
+  if (!u) return "";
+  if (!/^[a-z][a-z0-9+.-]*:/i.test(u)) u = "https://" + u;
+  try {
+    new URL(u);
+    return u;
+  } catch {
+    return "";
+  }
+}
+
+/** Canonical comparison key for duplicate-URL hints (normalises origin case and trailing slash). */
+export function canonicalShortcutUrl(input) {
+  const valid = normalizeShortcutUrl(input);
+  if (!valid) return "";
+  try {
+    const u = new URL(valid);
+    if (u.protocol === "http:" || u.protocol === "https:") {
+      const path = u.pathname === "/" ? "" : u.pathname.replace(/\/+$/, "");
+      return `${u.protocol}//${u.host.toLowerCase()}${path}${u.search}${u.hash === "#" ? "" : u.hash}`;
+    }
+    return u.href;
+  } catch {
+    return valid;
+  }
+}
+
+/** Names of groups that already contain `url` (deduplicated, in group order). */
+export function findDuplicateGroups(groups, url) {
+  const key = canonicalShortcutUrl(url);
+  if (!key || !Array.isArray(groups)) return [];
+  const hit = [];
+  const seen = new Set();
+  for (const g of groups) {
+    if (!Array.isArray(g?.items)) continue;
+    if (g.items.some((it) => canonicalShortcutUrl(it?.url) === key)) {
+      const label = g.title || g.guid || "";
+      if (label && !seen.has(label)) {
+        seen.add(label);
+        hit.push(label);
+      }
+    }
+  }
+  return hit;
 }

@@ -1016,6 +1016,39 @@
   width: 0 !important;
 }
 
+/* 新标签页快捷添加按钮（拼图图标右侧，仅当启用且设为新标签页时显示） */
+:root:not([customizing], [chromehidden], [uc-window-popup]) #uc-left-row3 > #flarefox-newtab-quick-add[hidden] {
+  display: none !important;
+  visibility: collapse !important;
+  width: 0 !important;
+  min-width: 0 !important;
+  max-width: 0 !important;
+  flex: 0 0 0 !important;
+}
+
+:root:not([customizing], [chromehidden], [uc-window-popup]) #uc-left-row3 > #flarefox-newtab-quick-add > .toolbarbutton-icon {
+  list-style-image: url("chrome://flarefox/content/icons/newtab-add.svg") !important;
+  -moz-context-properties: fill, fill-opacity !important;
+  fill: currentColor !important;
+  fill-opacity: 1 !important;
+}
+
+:root:not([customizing], [chromehidden], [uc-window-popup]) #uc-left-row3 > #flarefox-newtab-quick-add[data-added="true"] {
+  color: var(--flarefox-accent, var(--focus-outline-color, #1677ff)) !important;
+}
+
+#flarefox-newtab-quick-add-panel {
+  --panel-padding: 0;
+}
+
+#flarefox-newtab-quick-add-browser {
+  display: block;
+  width: 396px;
+  min-width: 396px;
+  border-radius: var(--arrowpanel-border-radius, 8px);
+  overflow: hidden;
+}
+
 /* ========== Flarefox 设置 ========== */
 #uc-flarefox-settings-overlay[hidden] {
   display: none !important;
